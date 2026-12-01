@@ -1,7 +1,10 @@
-export type SignInResult = 'signed-in' | 'invalid-credentials';
+export type AuthMember = { firstName?: string };
+export type SignInResult =
+  | { status: 'signed-in'; member: AuthMember }
+  | { status: 'invalid-credentials' };
 
 export interface AuthGateway {
-  restoreSession(): Promise<boolean>;
+  restoreSession(): Promise<AuthMember | null>;
   signIn(email: string, password: string): Promise<SignInResult>;
 }
 

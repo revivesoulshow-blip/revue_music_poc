@@ -3,9 +3,9 @@
 React Native (iOS + Android) app for Revive Soul Music, on the existing Base44 backend.
 Project ref: PROJ-RSM-001 (Fusionwave).
 
-**Current stage: Milestone 3 — Authentication UI.** The Milestone 1 background-audio player is available after sign-in.
+**Current stage: Milestone 3 — Authentication and Home UI.** Home opens after email sign-in. Its catalogue uses the Figma preview data, and its pinned mini-player controls the existing SoundHelix sample queue.
 
-Email sign-in uses the existing Base44 prototype connection. Password recovery is a UI preview in debug builds and sends no email. In the React Native developer menu, choose **Open playback prototype** or **Preview auth screens** to switch between the two flows.
+Email sign-in uses the existing Base44 prototype connection. Password recovery is a UI preview in debug builds and sends no email. The React Native developer menu opens the auth previews, the Standard and Premium Home previews, and the full Milestone 1 playback prototype. Live catalogue browsing and membership entitlements are deferred to the Base44 integration.
 
 ## Stack
 

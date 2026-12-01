@@ -7,27 +7,32 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import type { AuthMember } from './src/features/auth/authGateway';
 import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
-import { HomeScreen } from './src/screens/HomeScreen';
+import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
+import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
 
-type Entry = 'restoring' | 'auth' | 'player';
+type Entry =
+  | { screen: 'restoring' | 'auth' | 'prototype' }
+  | { screen: 'home'; member: AuthMember; premiumPreview?: boolean };
 
 function App() {
-  const [entry, setEntry] = useState<Entry>('restoring');
+  const [entry, setEntry] = useState<Entry>({ screen: 'restoring' });
 
   useEffect(() => {
     let active = true;
-    const finishRestore = (signedIn: boolean) => {
-      if (active)
-        setEntry(current =>
-          current === 'restoring' ? (signedIn ? 'player' : 'auth') : current,
-        );
+    const finishRestore = (member: AuthMember | null) => {
+      if (!active) return;
+      setEntry(current => {
+        if (current.screen !== 'restoring') return current;
+        return member ? { screen: 'home', member } : { screen: 'auth' };
+      });
     };
     base44AuthGateway
       .restoreSession()
-      .then(finishRestore, () => finishRestore(false));
+      .then(finishRestore, () => finishRestore(null));
     return () => {
       active = false;
     };
@@ -35,9 +40,21 @@ function App() {
 
   useEffect(() => {
     if (__DEV__) {
-      DevSettings.addMenuItem('Preview auth screens', () => setEntry('auth'));
+      DevSettings.addMenuItem('Preview auth screens', () =>
+        setEntry({ screen: 'auth' }),
+      );
+      DevSettings.addMenuItem('Preview Home (Standard)', () =>
+        setEntry({ screen: 'home', member: { firstName: 'Grace' } }),
+      );
+      DevSettings.addMenuItem('Preview Home (Premium)', () =>
+        setEntry({
+          screen: 'home',
+          member: { firstName: 'Grace' },
+          premiumPreview: true,
+        }),
+      );
       DevSettings.addMenuItem('Open playback prototype', () =>
-        setEntry('player'),
+        setEntry({ screen: 'prototype' }),
       );
     }
   }, []);
@@ -45,19 +62,25 @@ function App() {
   return (
     <SafeAreaProvider style={styles.screen}>
       <StatusBar barStyle="light-content" />
-      {entry === 'restoring' && (
+      {entry.screen === 'restoring' && (
         <View style={styles.loading}>
           <ActivityIndicator color={colors.primary} />
         </View>
       )}
-      {entry === 'auth' && (
+      {entry.screen === 'auth' && (
         <AuthFlow
           gateway={base44AuthGateway}
-          onSignedIn={() => setEntry('player')}
+          onSignedIn={member => setEntry({ screen: 'home', member })}
           previewRecovery={__DEV__}
         />
       )}
-      {entry === 'player' && <HomeScreen />}
+      {entry.screen === 'home' && (
+        <BrowseHomeScreen
+          firstName={entry.member.firstName}
+          premium={entry.premiumPreview}
+        />
+      )}
+      {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>
   );
 }

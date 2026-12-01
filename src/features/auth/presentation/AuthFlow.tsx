@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard } from 'react-native';
-import { isValidEmail, type AuthGateway } from '../authGateway';
+import {
+  isValidEmail,
+  type AuthGateway,
+  type AuthMember,
+} from '../authGateway';
 import { InboxPreview, ResetScreen } from './RecoveryScreens';
 import { SignInScreen } from './SignInScreen';
 import { WelcomeScreen } from './WelcomeScreen';
@@ -9,7 +13,7 @@ type Screen = 'welcome' | 'sign-in' | 'reset' | 'inbox';
 
 type Props = {
   gateway: AuthGateway;
-  onSignedIn: () => void;
+  onSignedIn: (member: AuthMember) => void;
   previewRecovery: boolean;
 };
 
@@ -82,11 +86,11 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
     setRequestError(undefined);
     try {
       const result = await gateway.signIn(email.trim(), password);
-      if (result === 'invalid-credentials') {
+      if (result.status === 'invalid-credentials') {
         setPassword('');
         setPasswordError('Incorrect email or password. Please try again.');
       } else {
-        onSignedIn();
+        onSignedIn(result.member);
       }
     } catch {
       setRequestError('Unable to sign in right now. Try again in a moment.');

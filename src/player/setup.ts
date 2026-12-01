@@ -76,7 +76,7 @@ async function initialQueue(): Promise<RsmTrack[]> {
   return sampleSource.getQueue();
 }
 
-async function init() {
+async function init({ sampleOnly }: { sampleOnly?: boolean }) {
   await sessionLog.hydrate();
   try {
     await TrackPlayer.setupPlayer({
@@ -96,7 +96,7 @@ async function init() {
   // Keep the current queue when the JS side restarts while audio is still
   // playing (Android can recreate the activity around a live service).
   if ((await TrackPlayer.getQueue()).length > 0) return;
-  const queue = await initialQueue();
+  const queue = await (sampleOnly ? sampleSource.getQueue() : initialQueue());
   await TrackPlayer.reset();
   await TrackPlayer.add(queue.map(toPlayerTrack));
   // Loop the queue so a 60-minute locked test never runs out of tracks.
@@ -137,9 +137,9 @@ export async function reloadActiveWithFreshLink() {
   return true;
 }
 
-export function setupPlayer() {
+export function setupPlayer(options: { sampleOnly?: boolean } = {}) {
   if (!ready) {
-    ready = init().catch(e => {
+    ready = init(options).catch(e => {
       ready = null;
       throw e;
     });

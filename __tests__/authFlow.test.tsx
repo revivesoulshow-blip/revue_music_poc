@@ -48,7 +48,9 @@ describe('AuthFlow', () => {
   });
 
   it('keeps the email and clears the password after rejected credentials', async () => {
-    const signIn = jest.fn().mockResolvedValue('invalid-credentials');
+    const signIn = jest
+      .fn()
+      .mockResolvedValue({ status: 'invalid-credentials' });
     const onSignedIn = jest.fn();
     await render({ signIn, restoreSession: jest.fn() }, onSignedIn);
     act(() => {
@@ -69,11 +71,16 @@ describe('AuthFlow', () => {
     expect(onSignedIn).not.toHaveBeenCalled();
   });
 
-  it('opens the existing player on successful sign-in', async () => {
+  it('passes the member to the app on successful sign-in', async () => {
     const onSignedIn = jest.fn();
     await render(
       {
-        signIn: jest.fn().mockResolvedValue('signed-in'),
+        signIn: jest
+          .fn()
+          .mockResolvedValue({
+            status: 'signed-in',
+            member: { firstName: 'Grace' },
+          }),
         restoreSession: jest.fn(),
       },
       onSignedIn,
@@ -85,6 +92,7 @@ describe('AuthFlow', () => {
     await act(async () => button('Sign in').props.onPress());
 
     expect(onSignedIn).toHaveBeenCalledTimes(1);
+    expect(onSignedIn).toHaveBeenCalledWith({ firstName: 'Grace' });
   });
 
   it('carries the email into the reset and inbox previews', async () => {
