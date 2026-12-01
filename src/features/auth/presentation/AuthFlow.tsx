@@ -1,0 +1,147 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, Keyboard } from 'react-native';
+import { isValidEmail, type AuthGateway } from '../authGateway';
+import { InboxPreview, ResetScreen } from './RecoveryScreens';
+import { SignInScreen } from './SignInScreen';
+import { WelcomeScreen } from './WelcomeScreen';
+
+type Screen = 'welcome' | 'sign-in' | 'reset' | 'inbox';
+
+type Props = {
+  gateway: AuthGateway;
+  onSignedIn: () => void;
+  previewRecovery: boolean;
+};
+
+export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
+  const [screen, setScreen] = useState<Screen>('welcome');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState<string>();
+  const [passwordError, setPasswordError] = useState<string>();
+  const [requestError, setRequestError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const signingIn = useRef(false);
+
+  const navigate = useCallback((destination: Screen) => {
+    Keyboard.dismiss();
+    setEmailError(undefined);
+    setPasswordError(undefined);
+    setRequestError(undefined);
+    if (destination !== 'sign-in') setPassword('');
+    setScreen(destination);
+  }, []);
+
+  const goBack = useCallback(() => {
+    if (screen === 'welcome') return false;
+    if (signingIn.current) return true;
+    const backTo: Record<Exclude<Screen, 'welcome'>, Screen> = {
+      'sign-in': 'welcome',
+      reset: 'sign-in',
+      inbox: 'reset',
+    };
+    navigate(backTo[screen]);
+    return true;
+  }, [navigate, screen]);
+
+  useEffect(() => {
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      goBack,
+    );
+    return () => subscription.remove();
+  }, [goBack]);
+
+  const updateEmail = (value: string) => {
+    setEmail(value);
+    setEmailError(undefined);
+    setPasswordError(undefined);
+    setRequestError(undefined);
+  };
+
+  const updatePassword = (value: string) => {
+    setPassword(value);
+    setPasswordError(undefined);
+    setRequestError(undefined);
+  };
+
+  const submitSignIn = async () => {
+    if (signingIn.current) return;
+    if (!isValidEmail(email)) {
+      setEmailError('Enter a valid email address.');
+      return;
+    }
+    if (!password) {
+      setPasswordError('Enter your password.');
+      return;
+    }
+
+    Keyboard.dismiss();
+    signingIn.current = true;
+    setBusy(true);
+    setRequestError(undefined);
+    try {
+      const result = await gateway.signIn(email.trim(), password);
+      if (result === 'invalid-credentials') {
+        setPassword('');
+        setPasswordError('Incorrect email or password. Please try again.');
+      } else {
+        onSignedIn();
+      }
+    } catch {
+      setRequestError('Unable to sign in right now. Try again in a moment.');
+    } finally {
+      signingIn.current = false;
+      setBusy(false);
+    }
+  };
+
+  const submitReset = () => {
+    if (!isValidEmail(email)) {
+      setEmailError('Enter a valid email address.');
+      return;
+    }
+    if (previewRecovery) navigate('inbox');
+    else setRequestError('Password reset is currently unavailable in the app.');
+  };
+
+  switch (screen) {
+    case 'welcome':
+      return <WelcomeScreen onSignIn={() => navigate('sign-in')} />;
+    case 'sign-in':
+      return (
+        <SignInScreen
+          email={email}
+          password={password}
+          setEmail={updateEmail}
+          setPassword={updatePassword}
+          onSubmit={submitSignIn}
+          onForgot={() => navigate('reset')}
+          onBack={goBack}
+          emailError={emailError}
+          passwordError={passwordError}
+          requestError={requestError}
+          busy={busy}
+        />
+      );
+    case 'reset':
+      return (
+        <ResetScreen
+          email={email}
+          setEmail={updateEmail}
+          onSubmit={submitReset}
+          onBack={goBack}
+          emailError={emailError}
+          requestError={requestError}
+        />
+      );
+    case 'inbox':
+      return (
+        <InboxPreview
+          email={email.trim()}
+          onBack={goBack}
+          onSignIn={() => navigate('sign-in')}
+        />
+      );
+  }
+}
