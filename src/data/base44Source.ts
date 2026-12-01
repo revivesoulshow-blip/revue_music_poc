@@ -54,6 +54,13 @@ export async function restoreBase44Session(): Promise<Base44User | null> {
   }
 }
 
+export class InvalidBase44Credentials extends Error {
+  constructor() {
+    super('Wrong email or password.');
+    this.name = 'InvalidBase44Credentials';
+  }
+}
+
 export async function signInBase44(email: string, password: string): Promise<Base44User> {
   const res = await fetch(api('/auth/login'), {
     method: 'POST',
@@ -65,7 +72,8 @@ export async function signInBase44(email: string, password: string): Promise<Bas
     if (/turnstile|captcha/i.test(msg)) {
       throw new Error('Base44 asks for a captcha on this login. Ask RSM to allow app logins, or test with a token.');
     }
-    throw new Error(res.status === 401 ? 'Wrong email or password.' : `Login failed: ${msg}`);
+    if (res.status === 401) throw new InvalidBase44Credentials();
+    throw new Error(`Login failed: ${msg}`);
   }
   const { access_token, user } = (await res.json()) as { access_token?: string; user?: Base44User };
   if (!access_token) throw new Error('Login response had no access token.');
