@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, radius } from '../../../theme';
+import { topGlow } from '../../../catalog/artwork/catalogArtwork';
 
 type Props = {
   children: ReactNode;
@@ -26,9 +27,7 @@ export function AuthLayout({
   footerPadding = 28,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const glow = inbox
-    ? require('../assets/glow-inbox.png')
-    : require('../assets/glow-form.png');
+  const glow = inbox ? require('../assets/glow-inbox.png') : topGlow;
 
   return (
     <KeyboardAvoidingView

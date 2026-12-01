@@ -16,26 +16,38 @@ import Svg, {
   Text as SvgText,
 } from 'react-native-svg';
 import { colors, gradient, radius } from '../../../theme';
+import { catalogArtwork as art } from '../../../catalog/artwork/catalogArtwork';
 import { AuthButton } from './AuthControls';
 import { type } from './authStyles';
 
-const covers = [
-  require('../assets/cover-01.jpg'),
-  require('../assets/cover-02.jpg'),
-  require('../assets/cover-03.jpg'),
-  require('../assets/cover-04.jpg'),
-  require('../assets/cover-05.jpg'),
-  require('../assets/cover-06.jpg'),
-  require('../assets/cover-07.jpg'),
-  require('../assets/cover-08.jpg'),
-  require('../assets/cover-09.jpg'),
-  require('../assets/cover-10.jpg'),
-];
-
 const columns = [
-  { offset: -60, covers: [0, 1, 2, 3] },
-  { offset: -126, covers: [4, 5, 6, 7] },
-  { offset: -36, covers: [8, 9, 0, 1] },
+  {
+    offset: -60,
+    covers: [
+      art.sevenTrumpets,
+      art.stillStanding,
+      art.blessedFiReal,
+      require('../../../catalog/artwork/cover-04.jpg'),
+    ],
+  },
+  {
+    offset: -126,
+    covers: [
+      art.zari,
+      art.loveDontRun,
+      art.kingdomAfterDark,
+      art.chosenAndRoyal,
+    ],
+  },
+  {
+    offset: -36,
+    covers: [
+      art.blessingsOnMe,
+      art.gospelWorship,
+      art.sevenTrumpets,
+      art.stillStanding,
+    ],
+  },
 ];
 
 export function WelcomeScreen({ onSignIn }: { onSignIn: () => void }) {
@@ -59,10 +71,10 @@ export function WelcomeScreen({ onSignIn }: { onSignIn: () => void }) {
               key={column.offset}
               style={[styles.column, { top: column.offset }]}
             >
-              {column.covers.map(cover => (
+              {column.covers.map((cover, index) => (
                 <Image
-                  key={cover}
-                  source={covers[cover]}
+                  key={index}
+                  source={cover}
                   style={[styles.cover, { width: tileSize, height: tileSize }]}
                 />
               ))}
