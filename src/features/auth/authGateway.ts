@@ -1,4 +1,9 @@
-export type AuthMember = { firstName?: string };
+export type AuthMember = {
+  id?: string;
+  firstName?: string;
+  fullName?: string;
+  email?: string;
+};
 export type SignInResult =
   | { status: 'signed-in'; member: AuthMember }
   | { status: 'invalid-credentials' };

@@ -49,7 +49,8 @@ export async function restoreBase44Session(): Promise<Base44User | null> {
   try {
     return await fetchMe();
   } catch {
-    await signOutBase44();
+    authToken = null;
+    await signOutBase44().catch(() => {});
     return null;
   }
 }
@@ -83,8 +84,25 @@ export async function signInBase44(email: string, password: string): Promise<Bas
 }
 
 export async function signOutBase44() {
+  await AsyncStorage.removeItem(TOKEN_KEY);
   authToken = null;
-  await AsyncStorage.removeItem(TOKEN_KEY).catch(() => {});
+}
+
+export async function changeBase44Password(userId: string, currentPassword: string, newPassword: string) {
+  if (!authToken) throw new Error('Sign in again to update your password.');
+  const response = await fetch(api('/auth/change-password'), {
+    method: 'POST',
+    headers: headers(true),
+    body: JSON.stringify({
+      user_id: userId,
+      current_password: currentPassword,
+      new_password: newPassword,
+    }),
+  });
+  if (response.status === 401 || response.status === 403) {
+    throw new Error('Check your current password or sign in again.');
+  }
+  if (!response.ok) throw new Error('Could not update your password. Try again.');
 }
 
 export async function fetchMe(): Promise<Base44User> {

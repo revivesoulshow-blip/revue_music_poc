@@ -146,3 +146,15 @@ export function setupPlayer(options: { sampleOnly?: boolean } = {}) {
   }
   return ready;
 }
+
+export async function resetPlaybackSession() {
+  if (!ready) return;
+  await ready;
+  try {
+    await TrackPlayer.reset();
+    ready = null;
+    queueSourceName = sampleSource.name;
+  } catch {
+    await TrackPlayer.stop();
+  }
+}

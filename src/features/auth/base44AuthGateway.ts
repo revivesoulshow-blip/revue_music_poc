@@ -7,8 +7,10 @@ import {
 import type { AuthGateway, AuthMember } from './authGateway';
 
 function toMember(user: Base44User): AuthMember {
-  const firstName = user.full_name?.trim().split(/\s+/, 1)[0];
-  return { firstName };
+  const fullName =
+    typeof user.full_name === 'string' ? user.full_name.trim() : undefined;
+  const firstName = fullName?.split(/\s+/, 1)[0];
+  return { id: user.id, firstName, fullName, email: user.email };
 }
 
 export const base44AuthGateway: AuthGateway = {
