@@ -1,0 +1,213 @@
+import type { ImageSourcePropType } from 'react-native';
+import { catalogArtwork } from '../../catalog/artwork/catalogArtwork';
+import {
+  featuredRelease,
+  playlists,
+  popularTracks,
+  releases,
+} from '../../catalog/previewCatalog';
+import { sampleTracks } from '../../data/sampleSource';
+import type { RsmTrack } from '../../data/types';
+
+export type LibrarySong = {
+  id: string;
+  title: string;
+  artist: string;
+  artwork: ImageSourcePropType;
+  sample?: RsmTrack;
+};
+export type LibraryPlaylist = { id: string; title: string; songs: string[] };
+export type LocalLibrary = {
+  songs: string[];
+  artists: string[];
+  albums: string[];
+  saved: string[];
+  playlists: LibraryPlaylist[];
+  played: { id: string; at: number }[];
+};
+
+const songId = (title: string) => `preview/${title}`;
+
+export const librarySongs: LibrarySong[] = [
+  ...[...popularTracks, releases[0], releases[2], releases[3]].map(track => ({
+    id: songId(track.title),
+    title:
+      track.title === featuredRelease.title.toUpperCase()
+        ? featuredRelease.title
+        : track.title,
+    artist: track.subtitle,
+    artwork: track.artwork,
+  })),
+  ...sampleTracks.map(sample => ({
+    id: sample.id,
+    title: sample.title,
+    artist: sample.artist,
+    artwork: sample.artworkUrl
+      ? { uri: sample.artworkUrl }
+      : catalogArtwork.kingdomAfterDark,
+    sample,
+  })),
+];
+
+export const findLibrarySong = (id: string) =>
+  librarySongs.find(song => song.id === id);
+export const findLibrarySongs = (ids: string[]) =>
+  ids.flatMap(id => {
+    const song = findLibrarySong(id);
+    return song ? [song] : [];
+  });
+export const sampleForUrl = (url: unknown) =>
+  sampleTracks.find(track => track.audioUrl === url);
+
+export const initialLibrary: LocalLibrary = {
+  songs: [
+    featuredRelease.title.toUpperCase(),
+    'LOVE DON’T RUN',
+    'STILL STANDING',
+    'BLESSINGS ON ME',
+    'CHOSEN & ROYAL',
+  ].map(songId),
+  artists: [],
+  albums: [],
+  saved: [featuredRelease.title, 'STILL STANDING'],
+  playlists: [
+    {
+      id: 'sunday',
+      title: 'Sunday Morning',
+      songs: [
+        'LOVE DON’T RUN',
+        'Seven Trumpets',
+        'STILL STANDING',
+        featuredRelease.title.toUpperCase(),
+      ].map(songId),
+    },
+    {
+      id: 'late-night',
+      title: 'Late Night Worship',
+      songs: [
+        featuredRelease.title.toUpperCase(),
+        'LOVE DON’T RUN',
+        'BLESSINGS ON ME',
+        'Seven Trumpets',
+      ].map(songId),
+    },
+    {
+      id: 'workout',
+      title: 'Workout Praise',
+      songs: [
+        'BLESSED FI REAL',
+        'CHOSEN & ROYAL',
+        'SET APART & OUTSIDE',
+        'BLESSINGS ON ME',
+      ].map(songId),
+    },
+  ],
+  played: [],
+};
+
+export const historyGroups = [
+  'Today',
+  'Yesterday',
+  'Earlier this week',
+  'Earlier this month',
+] as const;
+export type RecentGroup = (typeof historyGroups)[number];
+export type RecentPreview = {
+  title: string;
+  subtitle: string;
+  artwork?: ImageSourcePropType;
+  time: string;
+  group: RecentGroup;
+  album?: string;
+  artist?: string;
+  playlist?: string;
+};
+
+export const previewHistory: RecentPreview[] = [
+  {
+    title: featuredRelease.title,
+    subtitle: 'Song · YAHRA',
+    artwork: catalogArtwork.kingdomAfterDark,
+    time: '9:32 pm',
+    group: 'Today',
+  },
+  {
+    title: 'Late Night Worship',
+    subtitle: 'Playlist',
+    time: '8:10 pm',
+    group: 'Today',
+    playlist: 'late-night',
+  },
+  {
+    title: 'LOVE DON’T RUN',
+    subtitle: 'Song · AHAVA',
+    artwork: catalogArtwork.loveDontRun,
+    time: '7:45 pm',
+    group: 'Today',
+  },
+  {
+    title: 'AHAVA',
+    subtitle: 'Artist',
+    artwork: catalogArtwork.loveDontRun,
+    time: '10:02 pm',
+    group: 'Yesterday',
+    artist: 'AHAVA',
+  },
+  {
+    title: 'STILL STANDING',
+    subtitle: 'Album · Marcell Vaughn',
+    artwork: catalogArtwork.stillStanding,
+    time: '6:18 pm',
+    group: 'Yesterday',
+    album: 'STILL STANDING',
+  },
+  {
+    title: playlists[0].title,
+    subtitle: playlists[0].subtitle,
+    artwork: playlists[0].artwork,
+    time: '7:30 am',
+    group: 'Yesterday',
+  },
+  {
+    title: 'BLESSED FI REAL',
+    subtitle: 'Album · JUDAH FYAH',
+    artwork: catalogArtwork.blessedFiReal,
+    time: 'Mon',
+    group: 'Earlier this week',
+    album: 'BLESSED FI REAL',
+  },
+];
+
+export function addPlaylistSongs(
+  playlist: LibraryPlaylist,
+  songIds: string[],
+): LibraryPlaylist {
+  return {
+    ...playlist,
+    songs: [...new Set([...playlist.songs, ...songIds])].filter(
+      id => !!findLibrarySong(id),
+    ),
+  };
+}
+
+export function recentGroup(
+  at: number,
+  current = new Date(),
+): RecentGroup | undefined {
+  const midnight = new Date(
+    current.getFullYear(),
+    current.getMonth(),
+    current.getDate(),
+  );
+  const threshold = (days: number) =>
+    new Date(
+      midnight.getFullYear(),
+      midnight.getMonth(),
+      midnight.getDate() - days,
+    ).getTime();
+  if (at >= threshold(0)) return 'Today';
+  if (at >= threshold(1)) return 'Yesterday';
+  if (at >= threshold(6)) return 'Earlier this week';
+  if (at >= threshold(29)) return 'Earlier this month';
+  return undefined;
+}

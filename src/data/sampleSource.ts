@@ -5,7 +5,7 @@ import type { RsmTrack, TrackSource } from './types';
 // cover the 30–60 minute locked-screen test (criterion 6).
 const SAMPLE_COUNT = 12;
 
-const tracks: RsmTrack[] = Array.from({ length: SAMPLE_COUNT }, (_, i) => {
+export const sampleTracks: RsmTrack[] = Array.from({ length: SAMPLE_COUNT }, (_, i) => {
   const n = i + 1;
   return {
     id: `sample-${n}`,
@@ -20,6 +20,6 @@ const tracks: RsmTrack[] = Array.from({ length: SAMPLE_COUNT }, (_, i) => {
 export const sampleSource: TrackSource = {
   name: 'Sample (placeholder)',
   async getQueue() {
-    return tracks;
+    return sampleTracks;
   },
 };
