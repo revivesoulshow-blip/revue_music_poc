@@ -1,12 +1,26 @@
-import { useRef, useState, type ComponentRef } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentRef,
+} from 'react';
+import {
+  Image,
+  Keyboard,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topGlow } from '../../../catalog/artwork/catalogArtwork';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
+import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
-import { playlists, releases } from '../homeCatalog';
+import { playlists, releases } from '../../../catalog/previewCatalog';
 import { useHomePlayback } from '../useHomePlayback';
-import { HomeDock } from './HomeDock';
+import { HomeDock, type BrowseTab } from './HomeDock';
 import {
   CoverCarousel,
   FeaturedRelease,
@@ -21,6 +35,25 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [tab, setTab] = useState<BrowseTab>('Home');
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const showHome = useCallback(() => {
+    Keyboard.dismiss();
+    setTab('Home');
+  }, []);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () =>
+      setKeyboardVisible(true),
+    );
+    const hide = Keyboard.addListener('keyboardDidHide', () =>
+      setKeyboardVisible(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
   const status = useHomePlayback();
   const name = firstName || 'Listener';
   const hour = new Date().getHours();
@@ -29,42 +62,64 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
 
   return (
     <View style={styles.screen}>
-      <Image source={topGlow} style={styles.glow} accessible={false} />
-      <View style={[styles.statusBackdrop, { height: insets.top }]} />
-      <ScrollView
-        ref={scroll}
-        showsVerticalScrollIndicator={false}
-        automaticallyAdjustContentInsets={false}
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: insets.bottom + 142 },
-        ]}
-      >
-        <View style={styles.header}>
-          <View style={styles.greeting}>
-            <Text style={type.callout}>{greeting}</Text>
-            <Text accessibilityRole="header" style={type.title}>
-              {name}
-            </Text>
+      <View style={[styles.homePane, tab !== 'Home' && styles.hidden]}>
+        <Image source={topGlow} style={styles.glow} accessible={false} />
+        <View style={[styles.statusBackdrop, { height: insets.top }]} />
+        <ScrollView
+          ref={scroll}
+          showsVerticalScrollIndicator={false}
+          automaticallyAdjustContentInsets={false}
+          contentContainerStyle={[
+            styles.content,
+            { paddingBottom: insets.bottom + 142 },
+          ]}
+        >
+          <View style={styles.header}>
+            <View style={styles.greeting}>
+              <Text style={type.callout}>{greeting}</Text>
+              <Text accessibilityRole="header" style={type.title}>
+                {name}
+              </Text>
+            </View>
+            <View style={[styles.avatar, premium && styles.premiumAvatar]}>
+              <Text style={[type.strong, styles.initial]}>
+                {Array.from(name)[0].toLocaleUpperCase()}
+              </Text>
+            </View>
           </View>
-          <View style={[styles.avatar, premium && styles.premiumAvatar]}>
-            <Text style={[type.strong, styles.initial]}>
-              {Array.from(name)[0].toLocaleUpperCase()}
-            </Text>
-          </View>
+          <FeaturedRelease />
+          <CoverCarousel title="New Releases" items={releases} />
+          <CoverCarousel
+            title="Featured Playlists"
+            items={playlists}
+            playlist
+          />
+          <GenreGrid />
+          <PopularTracks premium={premium} />
+        </ScrollView>
+      </View>
+      {tab === 'Search' && (
+        <View style={[styles.homePane, { paddingTop: insets.top }]}>
+          <SearchScreen
+            premium={premium}
+            bottomInset={insets.bottom}
+            keyboardVisible={keyboardVisible}
+            onBack={showHome}
+          />
         </View>
-        <FeaturedRelease />
-        <CoverCarousel title="New Releases" items={releases} />
-        <CoverCarousel title="Featured Playlists" items={playlists} playlist />
-        <GenreGrid />
-        <PopularTracks premium={premium} />
-      </ScrollView>
-      <HomeDock
-        bottomInset={insets.bottom}
-        status={status}
-        onHome={() => scroll.current?.scrollTo({ y: 0 })}
-        onOpenPlayer={() => setPlayerOpen(true)}
-      />
+      )}
+      {(tab === 'Home' || !keyboardVisible) && (
+        <HomeDock
+          bottomInset={insets.bottom}
+          status={status}
+          activeTab={tab}
+          onHome={() =>
+            tab === 'Home' ? scroll.current?.scrollTo({ y: 0 }) : showHome()
+          }
+          onSearch={() => setTab('Search')}
+          onOpenPlayer={() => setPlayerOpen(true)}
+        />
+      )}
       {playerOpen && <PlayerFlow onClose={() => setPlayerOpen(false)} />}
     </View>
   );
@@ -72,6 +127,8 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
+  homePane: { flex: 1 },
+  hidden: { display: 'none' },
   glow: {
     position: 'absolute',
     left: '50%',

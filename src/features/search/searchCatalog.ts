@@ -1,0 +1,107 @@
+import {
+  featuredRelease,
+  genres,
+  playlists,
+  popularTracks,
+  releases,
+  type Cover,
+} from '../../catalog/previewCatalog';
+
+export const filters = [
+  'All',
+  'Songs',
+  'Artists',
+  'Albums',
+  'Playlists',
+] as const;
+export type SearchFilter = (typeof filters)[number];
+type Kind = Exclude<SearchFilter, 'All'>;
+
+export type SearchItem = Cover & {
+  kind: Kind;
+  premium?: boolean;
+  terms?: string[];
+};
+
+const albums: SearchItem[] = [featuredRelease, ...releases].map(item => ({
+  ...item,
+  kind: 'Albums',
+}));
+const songs: SearchItem[] = [...popularTracks, releases[2]].map(item => ({
+  ...item,
+  kind: 'Songs',
+}));
+const artistThumbs = {
+  'JUDAH FYAH': require('./assets/artist-judah.png'),
+  'Malachi Black': require('./assets/artist-malachi.png'),
+};
+const artistTracks = new Map<string, Cover[]>();
+for (const item of [...albums, ...songs]) {
+  const works = artistTracks.get(item.subtitle) ?? [];
+  artistTracks.set(item.subtitle, [...works, item]);
+}
+const artists: SearchItem[] = Array.from(artistTracks, ([title, works]) => ({
+  title,
+  kind: 'Artists',
+  subtitle: 'Artist',
+  artwork: artistThumbs[title as keyof typeof artistThumbs] ?? works[0].artwork,
+  terms: works.map(work => work.title),
+}));
+const mixes: SearchItem[] = playlists.map(item => ({
+  ...item,
+  kind: 'Playlists',
+}));
+
+export const browseGenres = [
+  ...genres,
+  { title: 'Holy Day Music', artwork: require('./assets/genre-holy.jpg') },
+  { title: 'Jazz', artwork: require('../../catalog/artwork/cover-04.jpg') },
+];
+export const suggestedGenres = [
+  'Gospel / Worship',
+  'Holy Day Music',
+  'Soul / Funk',
+  'Jazz',
+  'Afrobeat',
+];
+const genreFixture: Record<string, string[]> = {
+  'Gospel / Worship': ['Gospel / Worship Mix'],
+  'Hip Hop / Rap': ['Hip Hop / Rap Mix', 'Seven Trumpets'],
+  'Soul / Funk': ['STILL STANDING', 'Marcell Vaughn', 'R&B Mix'],
+};
+const records = [...albums, ...songs, ...artists, ...mixes];
+
+export const sampleRecents = [
+  featuredRelease.title,
+  'AHAVA',
+  playlists[0].title,
+];
+const normalize = (text: string) => text.trim().toLowerCase();
+
+export function findRecent(title: string): SearchItem | undefined {
+  return records.find(item => normalize(item.title) === normalize(title));
+}
+
+export function searchCatalog(
+  query: string,
+  filter: SearchFilter = 'All',
+): SearchItem[] {
+  const term = normalize(query);
+  if (!term) return [];
+  const genre = browseGenres.find(item => normalize(item.title) === term);
+  return records.filter(item => {
+    if (filter !== 'All' && item.kind !== filter) return false;
+    if (genre) return genreFixture[genre.title]?.includes(item.title) ?? false;
+    return [item.title, item.subtitle, ...(item.terms ?? [])].some(value =>
+      normalize(value).includes(term),
+    );
+  });
+}
+
+export function describe(item: SearchItem) {
+  return item.kind === 'Albums' ? `Album · ${item.subtitle}` : item.subtitle;
+}
+
+export function resultKey(item: SearchItem) {
+  return `${item.kind}/${item.title}`;
+}

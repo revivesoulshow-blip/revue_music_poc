@@ -1,5 +1,5 @@
 import type { ImageSourcePropType } from 'react-native';
-import { catalogArtwork as art } from '../../catalog/artwork/catalogArtwork';
+import { catalogArtwork as art } from './artwork/catalogArtwork';
 
 export type Cover = {
   title: string;
@@ -33,24 +33,24 @@ export const playlists: Cover[] = [
   {
     title: 'Gospel / Worship Mix',
     subtitle: 'Playlist · 43 tracks',
-    artwork: require('./assets/playlist-gospel.jpg'),
+    artwork: require('./artwork/playlist-gospel.jpg'),
   },
   {
     title: 'R&B Mix',
     subtitle: 'Playlist · 93 tracks',
-    artwork: require('./assets/playlist-rnb.jpg'),
+    artwork: require('./artwork/playlist-rnb.jpg'),
   },
   {
     title: 'Hip Hop / Rap Mix',
     subtitle: 'Playlist · 241 tracks',
-    artwork: require('./assets/playlist-hip-hop.jpg'),
+    artwork: require('./artwork/playlist-hip-hop.jpg'),
   },
 ];
 
 export const genres: Pick<Cover, 'title' | 'artwork'>[] = [
   { title: 'Gospel / Worship', artwork: art.gospelWorship },
-  { title: 'Afrobeat', artwork: require('./assets/genre-afrobeat.jpg') },
-  { title: 'Hip Hop / Rap', artwork: require('./assets/genre-hip-hop.jpg') },
+  { title: 'Afrobeat', artwork: require('./artwork/genre-afrobeat.jpg') },
+  { title: 'Hip Hop / Rap', artwork: require('./artwork/genre-hip-hop.jpg') },
   { title: 'Soul / Funk', artwork: art.stillStanding },
 ];
 

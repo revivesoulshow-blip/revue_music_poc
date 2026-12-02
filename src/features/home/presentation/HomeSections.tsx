@@ -1,59 +1,14 @@
-import { useId, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
 import {
   featuredRelease,
   genres,
   popularTracks,
   type Cover,
-} from '../homeCatalog';
+} from '../../../catalog/previewCatalog';
 import { type } from './homeStyles';
-
-type ShadeStop = readonly [offset: number, opacity: number];
-
-export function Shade({ stops }: { stops: readonly ShadeStop[] }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%">
-        <Defs>
-          <LinearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-            {stops.map(([offset, opacity]) => (
-              <Stop
-                key={offset}
-                offset={offset}
-                stopColor={colors.background}
-                stopOpacity={opacity}
-              />
-            ))}
-          </LinearGradient>
-        </Defs>
-        <Rect width="100%" height="100%" fill={`url(#${id})`} />
-      </Svg>
-    </View>
-  );
-}
-
-function CoverBackdrop({
-  artwork,
-  stops,
-}: {
-  artwork: Cover['artwork'];
-  stops: readonly ShadeStop[];
-}) {
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Image
-        source={artwork}
-        style={styles.backdrop}
-        resizeMode="cover"
-        accessible={false}
-      />
-      <Shade stops={stops} />
-    </View>
-  );
-}
 
 export function FeaturedRelease() {
   return (

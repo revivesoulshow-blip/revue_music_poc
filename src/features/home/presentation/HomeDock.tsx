@@ -15,24 +15,43 @@ import TrackPlayer, {
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
 import { colors, radius } from '../../../theme';
-import { Shade } from './HomeSections';
+import { Shade } from '../../../components/CoverBackdrop';
 import { type } from './homeStyles';
 
 const tabs = [
-  { label: 'Home', image: require('../assets/tab-home.png') },
-  { label: 'Search', image: require('../assets/tab-search.png') },
+  {
+    label: 'Home',
+    image: require('../assets/tab-home-inactive.png'),
+    activeImage: require('../assets/tab-home.png'),
+  },
+  {
+    label: 'Search',
+    image: require('../assets/tab-search.png'),
+    activeImage: require('../assets/tab-search-active.png'),
+  },
   { label: 'Library', image: require('../assets/tab-library.png') },
   { label: 'Profile', image: require('../assets/tab-profile.png') },
 ];
 
+export type BrowseTab = 'Home' | 'Search';
+
 type Props = {
+  activeTab: BrowseTab;
+  onSearch: () => void;
   bottomInset: number;
   status: 'ready' | 'loading' | 'error';
   onHome: () => void;
   onOpenPlayer: () => void;
 };
 
-export function HomeDock({ bottomInset, status, onHome, onOpenPlayer }: Props) {
+export function HomeDock({
+  bottomInset,
+  status,
+  activeTab,
+  onHome,
+  onSearch,
+  onOpenPlayer,
+}: Props) {
   return (
     <View style={styles.dock} pointerEvents="box-none">
       <Shade
@@ -63,19 +82,25 @@ export function HomeDock({ bottomInset, status, onHome, onOpenPlayer }: Props) {
         style={[styles.tabBar, { paddingBottom: bottomInset }]}
       >
         {tabs.map(tab => {
-          const selected = tab.label === 'Home';
+          const selected = tab.label === activeTab;
+          const action =
+            tab.label === 'Home'
+              ? onHome
+              : tab.label === 'Search'
+              ? onSearch
+              : undefined;
           return (
             <Pressable
               key={tab.label}
               accessibilityRole="tab"
               accessibilityLabel={tab.label}
-              accessibilityState={{ selected, disabled: !selected }}
-              disabled={!selected}
-              onPress={selected ? onHome : undefined}
+              accessibilityState={{ selected, disabled: !action }}
+              disabled={!action}
+              onPress={action}
               style={styles.tab}
             >
               <Image
-                source={tab.image}
+                source={selected ? tab.activeImage ?? tab.image : tab.image}
                 style={styles.tabIcon}
                 accessible={false}
               />
