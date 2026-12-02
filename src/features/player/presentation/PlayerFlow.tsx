@@ -1,0 +1,367 @@
+import { useState } from 'react';
+import {
+  Alert,
+  Image,
+  Modal,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useActiveTrack } from 'react-native-track-player';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Artwork } from '../../../components/Artwork';
+import { colors, radius } from '../../../theme';
+import { usePlayerQueue } from '../usePlayerQueue';
+import {
+  IconButton,
+  PlayerProgress,
+  Transport,
+  playerType,
+} from './PlayerControls';
+import { QueueScreen } from './QueueScreen';
+import { TrackOptions } from './TrackOptions';
+
+function showError(message: string) {
+  Alert.alert('Playback unavailable', message);
+}
+
+export function PlayerFlow({ onClose }: { onClose: () => void }) {
+  const { top, bottom } = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
+  const [page, setPage] = useState<'player' | 'queue' | 'options'>('player');
+  const [notice, setNotice] = useState<string>();
+  const track = useActiveTrack();
+  const queue = usePlayerQueue(showError);
+  const artworkSize = Math.max(0, Math.min(width - 48, height * 0.43, 420));
+
+  const navigate = (next: typeof page) => {
+    setNotice(undefined);
+    setPage(next);
+  };
+
+  const goBack = () => {
+    if (page === 'player') onClose();
+    else navigate('player');
+  };
+
+  const shareTrack = () => {
+    if (!track) return;
+    navigate('player');
+    const text = [track.title, track.artist].filter(Boolean).join(' · ');
+    Share.share({ message: text }).catch(() =>
+      showError('Could not open Share.'),
+    );
+  };
+
+  const appendTrack = async () => {
+    if (!track) return;
+    if (await queue.append(track)) {
+      navigate('player');
+      setNotice('Added to queue');
+    }
+  };
+
+  const clearQueue = () =>
+    Alert.alert(
+      'Clear upcoming tracks?',
+      'The current track stays in the player.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Clear',
+          style: 'destructive',
+          onPress: () => {
+            queue.clear();
+          },
+        },
+      ],
+    );
+
+  const transport = {
+    shuffled: queue.shuffled,
+    repeat: queue.repeat,
+    onShuffle: () => {
+      queue.toggleShuffle();
+    },
+    onRepeat: () => {
+      queue.cycleRepeat();
+    },
+    onError: showError,
+  };
+
+  return (
+    <Modal
+      animationType="slide"
+      presentationStyle="fullScreen"
+      onRequestClose={goBack}
+      visible
+    >
+      <View style={[styles.screen, { paddingTop: top }]}>
+        <PlayerBackdrop artwork={track?.artwork} />
+        {page === 'queue' ? (
+          <>
+            <QueueScreen
+              current={queue.current ?? track}
+              upcoming={queue.upcoming}
+              onClose={goBack}
+              onClear={clearQueue}
+              onMove={(item, offset) => {
+                queue.move(item, offset);
+              }}
+            />
+            <View style={[styles.queueControls, { paddingBottom: bottom + 6 }]}>
+              <PlayerProgress compact onError={showError} />
+              <Transport compact {...transport} />
+            </View>
+          </>
+        ) : (
+          <View
+            style={styles.contentScreen}
+            accessibilityElementsHidden={page === 'options'}
+            importantForAccessibility={
+              page === 'options' ? 'no-hide-descendants' : 'auto'
+            }
+          >
+            <View style={styles.topBar}>
+              <IconButton
+                label="Close Now Playing"
+                artwork={require('../assets/down.png')}
+                width={24}
+                onPress={goBack}
+              />
+              <View style={styles.context}>
+                <Text style={playerType.overline}>
+                  {track?.album ? 'PLAYING FROM ALBUM' : 'NOW PLAYING'}
+                </Text>
+                {track?.album ? (
+                  <Text
+                    numberOfLines={1}
+                    style={[playerType.callout, styles.white]}
+                  >
+                    {track.album}
+                  </Text>
+                ) : null}
+              </View>
+              <IconButton
+                label="Track options"
+                artwork={require('../assets/more.png')}
+                width={22}
+                onPress={track ? () => navigate('options') : undefined}
+              />
+            </View>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.content}
+            >
+              <View style={styles.artwork}>
+                <Artwork
+                  key={String(track?.id)}
+                  uri={track?.artwork}
+                  size={artworkSize}
+                  radius={radius.xl}
+                />
+              </View>
+              <View style={styles.titleRow}>
+                <View style={styles.titleText}>
+                  <Text accessibilityRole="header" style={playerType.heading}>
+                    {track?.title ?? 'Nothing playing'}
+                  </Text>
+                  {track?.artist ? (
+                    <Text style={[playerType.text, styles.artist]}>
+                      {track.artist}
+                    </Text>
+                  ) : null}
+                </View>
+                <IconButton
+                  label="Add to Favorites"
+                  artwork={require('../assets/heart.png')}
+                  width={24}
+                />
+              </View>
+              <PlayerProgress onError={showError} />
+              <View style={styles.playerTransport}>
+                <Transport {...transport} />
+              </View>
+            </ScrollView>
+            {notice && (
+              <PressableNotice
+                text={notice}
+                onDismiss={() => setNotice(undefined)}
+                onView={() => navigate('queue')}
+              />
+            )}
+            <View style={[styles.footer, { paddingBottom: bottom + 5 }]}>
+              <View
+                accessible
+                accessibilityRole="button"
+                accessibilityState={{ disabled: true }}
+                accessibilityLabel="Audio output"
+                style={styles.output}
+              >
+                <Image
+                  source={require('../assets/headphones.png')}
+                  style={styles.headphones}
+                  accessible={false}
+                />
+                <Text style={[playerType.caption, styles.outputLabel]}>
+                  Audio output
+                </Text>
+              </View>
+              <IconButton
+                label="Share"
+                artwork={require('../assets/share.png')}
+                width={22}
+                onPress={track ? shareTrack : undefined}
+              />
+              <IconButton
+                label="Open queue"
+                artwork={require('../assets/queue.png')}
+                width={22}
+                onPress={() => navigate('queue')}
+              />
+            </View>
+          </View>
+        )}
+        {page === 'options' && track && (
+          <TrackOptions
+            track={track}
+            bottomInset={bottom}
+            onClose={goBack}
+            onAppend={appendTrack}
+            onShare={shareTrack}
+          />
+        )}
+      </View>
+    </Modal>
+  );
+}
+
+function PressableNotice({
+  text,
+  onDismiss,
+  onView,
+}: {
+  text: string;
+  onDismiss: () => void;
+  onView: () => void;
+}) {
+  return (
+    <View accessibilityLiveRegion="polite" style={styles.notice}>
+      <Text style={playerType.text}>{text}</Text>
+      <Text
+        accessibilityRole="button"
+        onPress={onView}
+        style={[playerType.text, styles.outputLabel]}
+      >
+        View
+      </Text>
+      <Text
+        accessibilityRole="button"
+        onPress={onDismiss}
+        style={playerType.caption}
+      >
+        Dismiss
+      </Text>
+    </View>
+  );
+}
+
+function PlayerBackdrop({ artwork }: { artwork?: string }) {
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {artwork && (
+        <Image
+          source={{ uri: artwork }}
+          resizeMode="cover"
+          blurRadius={35}
+          style={styles.backdrop}
+          accessible={false}
+        />
+      )}
+      <View style={[StyleSheet.absoluteFill, styles.scrim]} />
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id="player-readability" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset={0} stopColor="#000" stopOpacity={0.05} />
+            <Stop offset={0.5} stopColor="#000" stopOpacity={0.25} />
+            <Stop offset={0.78} stopColor="#000" stopOpacity={0.7} />
+            <Stop offset={1} stopColor="#000" stopOpacity={0.9} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill="url(#player-readability)" />
+      </Svg>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  contentScreen: { flex: 1 },
+  backdrop: { width: '100%', height: '100%' },
+  scrim: { backgroundColor: 'rgba(0, 0, 0, 0.58)' },
+  topBar: {
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  context: { flex: 1, alignItems: 'center', gap: 3 },
+  white: { color: colors.text },
+  content: {
+    paddingHorizontal: 24,
+    paddingTop: 28,
+    paddingBottom: 10,
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
+  },
+  artwork: {
+    alignSelf: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.55,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    marginBottom: 38,
+  },
+  titleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 20 },
+  titleText: { flex: 1, gap: 3 },
+  artist: { color: colors.textMuted },
+  playerTransport: { marginTop: 16 },
+  footer: {
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  output: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingLeft: 8,
+  },
+  headphones: { width: 18, height: 18 },
+  outputLabel: { color: colors.primary },
+  queueControls: {
+    borderTopWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.surface,
+    paddingTop: 6,
+    gap: 5,
+    paddingHorizontal: 24,
+  },
+  notice: {
+    marginHorizontal: 24,
+    marginBottom: 4,
+    borderRadius: radius.lg,
+    backgroundColor: colors.card,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+});

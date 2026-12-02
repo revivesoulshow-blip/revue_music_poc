@@ -2,7 +2,7 @@ import { useRef, useState, type ComponentRef } from 'react';
 import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topGlow } from '../../../catalog/artwork/catalogArtwork';
-import { PlayerScreen } from '../../../screens/PlayerScreen';
+import { PlayerFlow } from '../../player/presentation/PlayerFlow';
 import { colors, radius } from '../../../theme';
 import { playlists, releases } from '../homeCatalog';
 import { useHomePlayback } from '../useHomePlayback';
@@ -65,9 +65,7 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
         onHome={() => scroll.current?.scrollTo({ y: 0 })}
         onOpenPlayer={() => setPlayerOpen(true)}
       />
-      {playerOpen && (
-        <PlayerScreen visible onClose={() => setPlayerOpen(false)} />
-      )}
+      {playerOpen && <PlayerFlow onClose={() => setPlayerOpen(false)} />}
     </View>
   );
 }

@@ -22,7 +22,9 @@ export function useHomePlayback() {
         if (!active) return;
         if (
           !queue.length ||
-          queue.some(track => !tracks.some(sample => sample.id === track.id))
+          queue.some(
+            track => !tracks.some(sample => sample.audioUrl === track.url),
+          )
         ) {
           await replaceQueue(tracks, sampleSource.name);
         }

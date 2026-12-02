@@ -1,0 +1,334 @@
+import { useState } from 'react';
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type ImageSourcePropType,
+  type ImageStyle,
+} from 'react-native';
+import TrackPlayer, {
+  RepeatMode,
+  useIsPlaying,
+  useProgress,
+} from 'react-native-track-player';
+import { GradientFill } from '../../../components/GradientFill';
+import { formatTime } from '../../../components/ProgressBar';
+import { skip } from '../../../player/controls';
+import { colors, radius } from '../../../theme';
+
+export function IconButton({
+  label,
+  artwork,
+  width,
+  height = width,
+  onPress,
+  selected,
+  tint,
+}: {
+  label: string;
+  artwork: ImageSourcePropType;
+  width: number;
+  height?: number;
+  onPress?: () => void;
+  selected?: boolean;
+  tint?: ImageStyle['tintColor'];
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ selected, disabled: !onPress }}
+      disabled={!onPress}
+      onPress={onPress}
+      style={styles.iconButton}
+    >
+      <Image
+        source={artwork}
+        style={{ width, height, tintColor: tint }}
+        accessible={false}
+      />
+    </Pressable>
+  );
+}
+
+type TransportProps = {
+  compact?: boolean;
+  shuffled: boolean;
+  repeat: RepeatMode;
+  onShuffle: () => void;
+  onRepeat: () => void;
+  onError: (message: string) => void;
+};
+
+export function Transport({
+  compact,
+  shuffled,
+  repeat,
+  onShuffle,
+  onRepeat,
+  onError,
+}: TransportProps) {
+  const { playing, bufferingDuringPlay } = useIsPlaying();
+  const requested = playing || bufferingDuringPlay;
+  const playIcon = requested
+    ? compact
+      ? require('../assets/queue-pause.png')
+      : require('../assets/pause.png')
+    : require('../assets/play.png');
+  const playIconSize = requested && compact ? 24 : 32;
+  const run = (action: () => Promise<unknown>) => () => {
+    action().catch(() => onError('Playback could not be changed.'));
+  };
+
+  return (
+    <View style={styles.transport}>
+      <IconButton
+        label="Shuffle upcoming tracks"
+        artwork={
+          compact
+            ? require('../assets/queue-shuffle.png')
+            : require('../assets/shuffle.png')
+        }
+        width={compact ? 22 : 44}
+        height={compact ? 22 : 32}
+        tint={shuffled ? colors.primary : colors.textMuted}
+        selected={shuffled}
+        onPress={onShuffle}
+      />
+      <IconButton
+        label="Previous track"
+        artwork={
+          compact
+            ? require('../assets/queue-previous.png')
+            : require('../assets/previous.png')
+        }
+        width={compact ? 28 : 32}
+        onPress={run(() => skip('previous'))}
+      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={requested ? 'Pause' : 'Play'}
+        onPress={run(() =>
+          requested ? TrackPlayer.pause() : TrackPlayer.play(),
+        )}
+        style={[styles.play, compact && styles.compactPlay]}
+      >
+        <Image
+          source={playIcon}
+          style={{ width: playIconSize, height: playIconSize }}
+          accessible={false}
+        />
+      </Pressable>
+      <IconButton
+        label="Next track"
+        artwork={
+          compact
+            ? require('../assets/queue-next.png')
+            : require('../assets/next.png')
+        }
+        width={compact ? 28 : 32}
+        onPress={run(() => skip('next'))}
+      />
+      <View>
+        <IconButton
+          label={
+            repeat === RepeatMode.Track
+              ? 'Repeat track'
+              : repeat === RepeatMode.Queue
+              ? 'Repeat queue'
+              : 'Repeat off'
+          }
+          artwork={
+            compact
+              ? require('../assets/queue-repeat.png')
+              : require('../assets/repeat.png')
+          }
+          width={compact ? 22 : 44}
+          height={compact ? 22 : 32}
+          tint={repeat !== RepeatMode.Off ? colors.primary : undefined}
+          selected={repeat !== RepeatMode.Off}
+          onPress={onRepeat}
+        />
+        {repeat === RepeatMode.Track && (
+          <Text style={styles.repeatOne} pointerEvents="none">
+            1
+          </Text>
+        )}
+      </View>
+    </View>
+  );
+}
+
+export function PlayerProgress({
+  compact,
+  onError,
+}: {
+  compact?: boolean;
+  onError: (message: string) => void;
+}) {
+  const { position, duration } = useProgress(250);
+  const [width, setWidth] = useState(0);
+  const [scrub, setScrub] = useState<number>();
+  const ratio =
+    duration > 0 ? Math.max(0, Math.min((scrub ?? position) / duration, 1)) : 0;
+  const seek = (seconds: number) =>
+    TrackPlayer.seekTo(Math.max(0, Math.min(seconds, duration))).catch(() =>
+      onError('Could not seek in this track.'),
+    );
+  const secondsAt = (x: number) =>
+    width ? Math.max(0, Math.min(x / width, 1)) * duration : 0;
+  return (
+    <View>
+      <View
+        accessible
+        accessibilityRole="adjustable"
+        accessibilityLabel="Playback position"
+        accessibilityValue={{ text: formatTime(scrub ?? position) }}
+        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        onAccessibilityAction={event => {
+          if (duration > 0)
+            seek(
+              position +
+                (event.nativeEvent.actionName === 'increment' ? 10 : -10),
+            );
+        }}
+        onStartShouldSetResponder={() => duration > 0}
+        onResponderGrant={event =>
+          setScrub(secondsAt(event.nativeEvent.locationX))
+        }
+        onResponderMove={event =>
+          setScrub(secondsAt(event.nativeEvent.locationX))
+        }
+        onResponderRelease={event => {
+          if (duration > 0) seek(secondsAt(event.nativeEvent.locationX));
+          setScrub(undefined);
+        }}
+        onResponderTerminate={() => setScrub(undefined)}
+        onLayout={event => setWidth(event.nativeEvent.layout.width)}
+        style={[styles.progressTarget, compact && styles.compactProgress]}
+      >
+        <View pointerEvents="none" style={styles.progressBar}>
+          <GradientFill ratio={ratio} height={4} radius={2} />
+        </View>
+        {!compact && duration > 0 && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.thumb,
+              { left: Math.max(0, Math.min(width - 14, width * ratio - 7)) },
+            ]}
+          />
+        )}
+      </View>
+      {!compact && (
+        <View style={styles.times}>
+          <Text style={playerType.caption}>
+            {formatTime(scrub ?? position)}
+          </Text>
+          <Text style={playerType.caption}>
+            {duration > 0
+              ? `-${formatTime(duration - (scrub ?? position))}`
+              : '–:–'}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export const playerType = StyleSheet.create({
+  heading: {
+    color: colors.text,
+    fontFamily: 'Inter-Bold',
+    fontSize: 22,
+    lineHeight: 28,
+  },
+  title: {
+    color: colors.text,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 17,
+    lineHeight: 22,
+  },
+  text: {
+    color: colors.text,
+    fontFamily: 'Inter-Regular',
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  callout: {
+    color: colors.textMuted,
+    fontFamily: 'Inter-Medium',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  caption: {
+    color: colors.textMuted,
+    fontFamily: 'Inter-Regular',
+    fontSize: 13,
+    lineHeight: 18,
+    fontVariant: ['tabular-nums'],
+  },
+  overline: {
+    color: colors.textMuted,
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 11,
+    lineHeight: 14,
+    letterSpacing: 0.88,
+  },
+});
+
+const styles = StyleSheet.create({
+  transport: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  iconButton: {
+    width: 44,
+    height: 44,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  play: {
+    width: 76,
+    height: 76,
+    borderRadius: radius.pill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.primary,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.35,
+    shadowOffset: { width: 0, height: 10 },
+    shadowRadius: 18,
+  },
+  compactPlay: { width: 56, height: 56, shadowOpacity: 0 },
+  repeatOne: {
+    color: colors.primary,
+    position: 'absolute',
+    bottom: 0,
+    alignSelf: 'center',
+    fontSize: 10,
+  },
+  progressTarget: { height: 24, justifyContent: 'center' },
+  compactProgress: { height: 18 },
+  progressBar: {
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255, 255, 255, 0.35)',
+  },
+  thumb: {
+    position: 'absolute',
+    alignSelf: 'flex-start',
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.text,
+  },
+  times: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 3,
+  },
+});
