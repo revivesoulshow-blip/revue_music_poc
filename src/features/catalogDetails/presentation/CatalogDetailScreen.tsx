@@ -8,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useLocalLibrary } from '../../library/LocalLibrary';
 import { useActiveTrack } from 'react-native-track-player';
 import { CoverBackdrop, Shade } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
@@ -81,6 +82,7 @@ function ArtistContent({
   artist: ArtistDetail;
   onOpen: Props['onOpen'];
 }) {
+  const { data, toggle } = useLocalLibrary();
   const [allTracks, setAllTracks] = useState(false);
   const tracks = allTracks ? artist.popular : artist.popular.slice(0, 3);
   return (
@@ -126,7 +128,11 @@ function ArtistContent({
           )}
         </View>
       </View>
-      <DetailActions onShare={() => shareCatalogue(artist.name)} />
+      <DetailActions
+        onShare={() => shareCatalogue(artist.name)}
+        favorite={data.artists.includes(artist.name)}
+        onFavorite={() => toggle('artists', artist.name)}
+      />
       {!!tracks.length && (
         <View
           style={[styles.inset, styles.artistSection, styles.popularSection]}
@@ -237,6 +243,7 @@ function AlbumContent({
   premium: boolean;
   onOpen: Props['onOpen'];
 }) {
+  const { data, toggle } = useLocalLibrary();
   const current = useActiveTrack();
   const width = useWindowDimensions().width;
   const artSize = Math.max(0, Math.min(232, width - 48));
@@ -298,6 +305,10 @@ function AlbumContent({
       <DetailActions
         album
         onShare={() => shareCatalogue(album.title, album.subtitle)}
+        favorite={data.albums.includes(album.title)}
+        onFavorite={() => toggle('albums', album.title)}
+        saved={data.saved.includes(album.title)}
+        onSave={() => toggle('saved', album.title)}
       />
       <View style={[styles.inset, styles.albumTrackList]}>
         {album.tracks?.length ? (

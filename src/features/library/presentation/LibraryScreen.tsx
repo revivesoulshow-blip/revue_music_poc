@@ -1,0 +1,853 @@
+import { useEffect, useState } from 'react';
+import {
+  BackHandler,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { colors, radius } from '../../../theme';
+import {
+  findAlbum,
+  findArtist,
+  type CatalogRoute,
+} from '../../catalogDetails/catalogDetails';
+import { useLocalLibrary } from '../LocalLibrary';
+import {
+  findLibrarySong,
+  findLibrarySongs,
+  historyGroups,
+  previewHistory,
+  recentGroup,
+  type LibraryPlaylist,
+} from '../libraryData';
+import { playLibrarySongs } from '../libraryPlayback';
+import {
+  FavoriteCover,
+  LibraryArt,
+  LibraryIcon,
+  LibraryRow,
+  PlaylistMosaic,
+  libraryType,
+} from './LibraryParts';
+import { AddSongsSheet, NewPlaylistSheet } from './LibrarySheets';
+
+type Page =
+  | { kind: 'root' | 'favorites' | 'history' }
+  | { kind: 'playlist'; id: string };
+type Props = {
+  topInset: number;
+  bottomInset: number;
+  foreground: boolean;
+  onBack: () => void;
+  onOpen: (route: CatalogRoute) => void;
+};
+
+export function LibraryScreen({
+  topInset,
+  bottomInset,
+  foreground,
+  onBack,
+  onOpen,
+}: Props) {
+  const { data, createPlaylist, addSongs } = useLocalLibrary();
+  const [page, setPage] = useState<Page>({ kind: 'root' });
+  const [sheet, setSheet] = useState<'new' | 'add'>();
+  const playlist =
+    page.kind === 'playlist'
+      ? data.playlists.find(item => item.id === page.id)
+      : undefined;
+  const root = page.kind === 'root';
+
+  useEffect(() => {
+    if (!foreground) return;
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (page.kind === 'root') onBack();
+      else setPage({ kind: 'root' });
+      return true;
+    });
+    return () => sub.remove();
+  }, [foreground, page.kind, onBack]);
+
+  const showPlaylist = (id: string) => setPage({ kind: 'playlist', id });
+  const closeSheet = () => setSheet(undefined);
+
+  return (
+    <View style={styles.screen}>
+      {page.kind === 'favorites' && (
+        <Image
+          source={require('../assets/favorites-glow.png')}
+          style={styles.glow}
+          accessible={false}
+        />
+      )}
+      {!!playlist && (
+        <Image
+          source={require('../assets/playlist-glow.png')}
+          style={styles.glow}
+          accessible={false}
+        />
+      )}
+      <ScrollView
+        key={page.kind === 'playlist' ? page.id : page.kind}
+        automaticallyAdjustContentInsets={false}
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop: topInset + (root ? 8 : 0),
+            paddingBottom: bottomInset + 142,
+          },
+        ]}
+      >
+        {root && (
+          <LibraryRoot
+            onCreate={() => setSheet('new')}
+            onFavorites={() => setPage({ kind: 'favorites' })}
+            onHistory={() => setPage({ kind: 'history' })}
+            onPlaylist={showPlaylist}
+            onOpen={onOpen}
+          />
+        )}
+        {page.kind === 'favorites' && (
+          <FavoritesPage
+            onBack={() => setPage({ kind: 'root' })}
+            onOpen={onOpen}
+          />
+        )}
+        {page.kind === 'history' && (
+          <HistoryPage
+            onBack={() => setPage({ kind: 'root' })}
+            onPlaylist={showPlaylist}
+            onOpen={onOpen}
+          />
+        )}
+        {!!playlist && (
+          <PlaylistPage
+            playlist={playlist}
+            onBack={() => setPage({ kind: 'root' })}
+            onAdd={() => setSheet('add')}
+          />
+        )}
+      </ScrollView>
+      {sheet === 'new' && (
+        <NewPlaylistSheet
+          inset={bottomInset}
+          onClose={closeSheet}
+          onCreate={title => {
+            showPlaylist(createPlaylist(title));
+            closeSheet();
+          }}
+        />
+      )}
+      {sheet === 'add' && playlist && (
+        <AddSongsSheet
+          inset={bottomInset}
+          onClose={closeSheet}
+          existing={playlist.songs}
+          onAdd={ids => {
+            addSongs(playlist.id, ids);
+            closeSheet();
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+function LibraryRoot({
+  onCreate,
+  onFavorites,
+  onHistory,
+  onPlaylist,
+  onOpen,
+}: {
+  onCreate: () => void;
+  onFavorites: () => void;
+  onHistory: () => void;
+  onPlaylist: (id: string) => void;
+  onOpen: Props['onOpen'];
+}) {
+  const { data } = useLocalLibrary();
+  return (
+    <View style={styles.inset}>
+      <View style={styles.rootHeader}>
+        <Text accessibilityRole="header" style={libraryType.title}>
+          Library
+        </Text>
+        <LibraryIcon
+          image={require('../assets/add-white.png')}
+          size={22}
+          label="New playlist"
+          onPress={onCreate}
+        />
+      </View>
+      <View style={styles.cards}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onFavorites}
+          style={[styles.card, styles.favoritesCard]}
+        >
+          <FavoriteCover />
+          <View>
+            <Text style={libraryType.headline}>Favorites</Text>
+            <Text style={libraryType.caption}>
+              {songCount(data.songs.length)}
+            </Text>
+          </View>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onHistory}
+          style={styles.card}
+        >
+          <View style={styles.historyIcon}>
+            <Image
+              source={require('../assets/history.png')}
+              style={styles.icon20}
+              accessible={false}
+            />
+          </View>
+          <View>
+            <Text
+              style={libraryType.headline}
+              numberOfLines={1}
+              adjustsFontSizeToFit
+              minimumFontScale={0.9}
+            >
+              Recently Played
+            </Text>
+            <Text style={libraryType.caption}>Last 30 days</Text>
+          </View>
+        </Pressable>
+      </View>
+      <View style={styles.playlistHeader}>
+        <Text accessibilityRole="header" style={libraryType.heading}>
+          Your playlists
+        </Text>
+        <Text style={libraryType.caption}>Recent</Text>
+      </View>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onCreate}
+        style={styles.newRow}
+      >
+        <View style={styles.createTile}>
+          <Image
+            source={require('../assets/add-amber.png')}
+            style={styles.icon22}
+            accessible={false}
+          />
+        </View>
+        <View>
+          <Text style={[libraryType.strong, libraryType.amber]}>
+            New playlist
+          </Text>
+          <Text style={libraryType.caption}>Start a collection</Text>
+        </View>
+      </Pressable>
+      {data.playlists.map(playlist => (
+        <LibraryRow
+          key={playlist.id}
+          height={72}
+          title={playlist.title}
+          subtitle={`Playlist · ${songCount(playlist.songs.length)}`}
+          artwork={<PlaylistMosaic playlist={playlist} size={56} />}
+          trailing={<Chevron />}
+          onPress={() => onPlaylist(playlist.id)}
+        />
+      ))}
+      <Text
+        accessibilityRole="header"
+        style={[libraryType.heading, styles.savedHeading]}
+      >
+        Saved albums
+      </Text>
+      {data.saved
+        .map(findAlbum)
+        .map(
+          album =>
+            album && (
+              <LibraryRow
+                key={album.title}
+                title={album.title}
+                subtitle={`Album · ${album.subtitle}`}
+                artwork={<LibraryArt artwork={album.artwork} size={48} />}
+                trailing={<Chevron />}
+                onPress={() => onOpen({ kind: 'album', title: album.title })}
+              />
+            ),
+        )}
+      {!data.saved.length && (
+        <Text style={libraryType.caption}>No saved albums yet.</Text>
+      )}
+    </View>
+  );
+}
+
+const tabs = ['Songs', 'Albums', 'Artists'] as const;
+type FavoriteTab = (typeof tabs)[number];
+
+function FavoritesPage({
+  onBack,
+  onOpen,
+}: {
+  onBack: () => void;
+  onOpen: Props['onOpen'];
+}) {
+  const [tab, setTab] = useState<FavoriteTab>('Songs');
+  const { data, toggle } = useLocalLibrary();
+  const songs = findLibrarySongs(data.songs);
+  const playable = songs.some(song => !!song.sample);
+  return (
+    <View style={styles.inset}>
+      <SubHeader
+        onBack={onBack}
+        trailing={
+          <LibraryIcon
+            image={require('../assets/shuffle-amber.png')}
+            size={22}
+            label="Shuffle favorite songs"
+            onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+          />
+        }
+      />
+      <View style={styles.favoriteHero}>
+        <FavoriteCover large />
+        <View style={styles.favoriteTitle}>
+          <Text style={[libraryType.overline, libraryType.amber]}>LIBRARY</Text>
+          <Text accessibilityRole="header" style={libraryType.title}>
+            Favorites
+          </Text>
+          <Text style={libraryType.caption}>{songCount(songs.length)}</Text>
+        </View>
+      </View>
+      <View style={styles.favoriteActions}>
+        <PlaybackButton
+          label="Play"
+          image={require('../assets/play.png')}
+          onPress={playable ? () => playLibrarySongs(songs) : undefined}
+          primary
+        />
+        <PlaybackButton
+          label="Shuffle"
+          image={require('../assets/shuffle-white.png')}
+          onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+        />
+      </View>
+      <View style={styles.filters}>
+        {tabs.map(item => (
+          <Pressable
+            key={item}
+            accessibilityRole="button"
+            accessibilityState={{ selected: item === tab }}
+            onPress={() => setTab(item)}
+            style={[styles.chip, item === tab && styles.activeChip]}
+          >
+            <Text
+              style={[libraryType.strong, item === tab && styles.onPrimary]}
+            >
+              {item}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {tab === 'Songs' &&
+        songs.map(song => (
+          <LibraryRow
+            key={song.id}
+            title={song.title}
+            subtitle={song.artist}
+            artwork={<LibraryArt artwork={song.artwork} size={48} />}
+            trailing={
+              <RemoveFavorite
+                label={song.title}
+                onPress={() => toggle('songs', song.id)}
+              />
+            }
+            onPress={song.sample ? () => playLibrarySongs([song]) : undefined}
+          />
+        ))}
+      {tab === 'Albums' &&
+        data.albums
+          .map(findAlbum)
+          .map(
+            album =>
+              album && (
+                <LibraryRow
+                  key={album.title}
+                  title={album.title}
+                  subtitle={album.subtitle}
+                  artwork={<LibraryArt artwork={album.artwork} size={48} />}
+                  trailing={
+                    <RemoveFavorite
+                      label={album.title}
+                      onPress={() => toggle('albums', album.title)}
+                    />
+                  }
+                  onPress={() => onOpen({ kind: 'album', title: album.title })}
+                />
+              ),
+          )}
+      {tab === 'Artists' &&
+        data.artists
+          .map(findArtist)
+          .map(
+            artist =>
+              artist && (
+                <LibraryRow
+                  key={artist.name}
+                  title={artist.name}
+                  subtitle="Artist"
+                  artwork={
+                    <LibraryArt artwork={artist.portrait} size={48} round />
+                  }
+                  trailing={
+                    <RemoveFavorite
+                      label={artist.name}
+                      onPress={() => toggle('artists', artist.name)}
+                    />
+                  }
+                  onPress={() => onOpen({ kind: 'artist', title: artist.name })}
+                />
+              ),
+          )}
+      {!(tab === 'Songs'
+        ? songs.length
+        : tab === 'Albums'
+        ? data.albums.length
+        : data.artists.length) && (
+        <Text style={[libraryType.caption, styles.empty]}>
+          No favorite {tab.toLowerCase()} yet.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function HistoryPage({
+  onBack,
+  onPlaylist,
+  onOpen,
+}: {
+  onBack: () => void;
+  onPlaylist: (id: string) => void;
+  onOpen: Props['onOpen'];
+}) {
+  const { data } = useLocalLibrary();
+  const now = new Date();
+  const times = new Intl.DateTimeFormat(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+  return (
+    <View style={styles.inset}>
+      <SubHeader onBack={onBack} title="Recently Played" />
+      {historyGroups.map(group => {
+        const plays = data.played.filter(
+          item => recentGroup(item.at, now) === group,
+        );
+        const fixtures = previewHistory.filter(item => item.group === group);
+        if (!plays.length && !fixtures.length) return null;
+        return (
+          <View key={group} style={styles.historyGroup}>
+            <Text accessibilityRole="header" style={libraryType.overline}>
+              {group.toUpperCase()}
+            </Text>
+            {plays.map(play => {
+              const song = findLibrarySong(play.id);
+              return (
+                song && (
+                  <LibraryRow
+                    key={play.id}
+                    title={song.title}
+                    subtitle={`Song · ${song.artist}`}
+                    artwork={<LibraryArt artwork={song.artwork} size={48} />}
+                    trailing={
+                      <Text style={libraryType.caption}>
+                        {times.format(play.at)}
+                      </Text>
+                    }
+                    onPress={() => playLibrarySongs([song])}
+                  />
+                )
+              );
+            })}
+            {fixtures.map(item => {
+              const playlist = data.playlists.find(
+                entry => entry.id === item.playlist,
+              );
+              const action = item.album
+                ? () => onOpen({ kind: 'album', title: item.album! })
+                : item.artist
+                ? () => onOpen({ kind: 'artist', title: item.artist! })
+                : playlist
+                ? () => onPlaylist(playlist.id)
+                : undefined;
+              return (
+                <LibraryRow
+                  key={item.title}
+                  title={item.title}
+                  subtitle={
+                    playlist
+                      ? `Playlist · ${songCount(playlist.songs.length)}`
+                      : item.subtitle
+                  }
+                  artwork={
+                    playlist ? (
+                      <PlaylistMosaic playlist={playlist} size={48} />
+                    ) : (
+                      <LibraryArt
+                        artwork={item.artwork}
+                        size={48}
+                        round={!!item.artist}
+                      />
+                    )
+                  }
+                  trailing={
+                    <Text style={libraryType.caption}>{item.time}</Text>
+                  }
+                  onPress={action}
+                />
+              );
+            })}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function PlaylistPage({
+  playlist,
+  onBack,
+  onAdd,
+}: {
+  playlist: LibraryPlaylist;
+  onBack: () => void;
+  onAdd: () => void;
+}) {
+  const width = useWindowDimensions().width;
+  const songs = findLibrarySongs(playlist.songs);
+  const playable = songs.some(song => !!song.sample);
+  return (
+    <View style={styles.inset}>
+      <SubHeader
+        onBack={onBack}
+        trailing={
+          <LibraryIcon
+            image={require('../../player/assets/more.png')}
+            size={22}
+            label="Playlist options"
+          />
+        }
+      />
+      <View style={styles.playlistHero}>
+        <PlaylistMosaic playlist={playlist} size={Math.min(width - 48, 200)} />
+        <Text
+          accessibilityRole="header"
+          style={[libraryType.title, styles.center]}
+        >
+          {playlist.title}
+        </Text>
+        <Text style={libraryType.caption}>
+          Your playlist · {songCount(songs.length)}
+        </Text>
+      </View>
+      <View style={styles.playlistActions}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={onAdd}
+          style={styles.addSongs}
+        >
+          <Image
+            source={require('../assets/add-songs.png')}
+            style={styles.icon18}
+            accessible={false}
+          />
+          <Text style={libraryType.strong}>Add songs</Text>
+        </Pressable>
+        <View style={styles.spacer} />
+        <LibraryIcon
+          label="Shuffle playlist"
+          image={require('../assets/playlist-shuffle.png')}
+          size={24}
+          onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+          quiet
+        />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Play playlist"
+          accessibilityState={{ disabled: !playable }}
+          disabled={!playable}
+          onPress={() => playLibrarySongs(songs)}
+          style={styles.disc}
+        >
+          <Image
+            source={require('../assets/playlist-play.png')}
+            style={styles.icon24}
+            accessible={false}
+          />
+        </Pressable>
+      </View>
+      {songs.map(song => (
+        <LibraryRow
+          key={song.id}
+          title={song.title}
+          subtitle={song.artist}
+          artwork={<LibraryArt artwork={song.artwork} size={48} />}
+          trailing={
+            <LibraryIcon
+              image={require('../../home/assets/more-row.png')}
+              size={20}
+              label={`Options for ${song.title}`}
+              quiet
+            />
+          }
+          onPress={song.sample ? () => playLibrarySongs([song]) : undefined}
+        />
+      ))}
+      {!songs.length && (
+        <Text style={[libraryType.caption, styles.empty]}>
+          Add songs to start your playlist.
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function SubHeader({
+  onBack,
+  title,
+  trailing,
+}: {
+  onBack: () => void;
+  title?: string;
+  trailing?: import('react').ReactNode;
+}) {
+  return (
+    <View style={styles.subHeader}>
+      <LibraryIcon
+        image={require('../assets/back.png')}
+        size={24}
+        label="Back to Library"
+        onPress={onBack}
+      />
+      {!!title && (
+        <Text accessibilityRole="header" style={libraryType.headline}>
+          {title}
+        </Text>
+      )}
+      {trailing ?? <View style={styles.headerSpacer} />}
+    </View>
+  );
+}
+
+function PlaybackButton({
+  label,
+  image,
+  primary,
+  onPress,
+}: {
+  label: string;
+  image: import('react-native').ImageSourcePropType;
+  primary?: boolean;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityState={{ disabled: !onPress }}
+      style={[styles.playbackButton, primary && styles.activeChip]}
+    >
+      <Image source={image} style={styles.icon20} accessible={false} />
+      <Text style={[libraryType.strong, primary && styles.onPrimary]}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
+function RemoveFavorite({
+  label,
+  onPress,
+}: {
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <LibraryIcon
+      label={`Remove ${label} from Favorites`}
+      size={20}
+      image={require('../assets/favorite-row.png')}
+      onPress={onPress}
+      quiet
+    />
+  );
+}
+
+function Chevron() {
+  return (
+    <Image
+      source={require('../../search/assets/recent-chevron.png')}
+      style={styles.icon18}
+      accessible={false}
+    />
+  );
+}
+
+function songCount(count: number) {
+  return `${count} ${count === 1 ? 'song' : 'songs'}`;
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: colors.background },
+  content: { flexGrow: 1 },
+  inset: { paddingHorizontal: 24 },
+  rootHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  cards: { flexDirection: 'row', gap: 12, marginTop: 20 },
+  card: {
+    flex: 1,
+    minHeight: 148,
+    padding: 16,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
+    backgroundColor: colors.card,
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  favoritesCard: {
+    backgroundColor: 'rgba(245, 158, 11, 0.10)',
+    borderColor: 'rgba(245, 158, 11, 0.30)',
+  },
+  historyIcon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.elevated,
+  },
+  icon18: { width: 18, height: 18 },
+  icon20: { width: 20, height: 20 },
+  icon22: { width: 22, height: 22 },
+  icon24: { width: 24, height: 24 },
+  playlistHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 28,
+    marginBottom: 8,
+  },
+  newRow: {
+    minHeight: 72,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  createTile: {
+    width: 56,
+    height: 56,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: '#63636b',
+    backgroundColor: colors.card,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  savedHeading: { marginTop: 26, marginBottom: 8 },
+  subHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginHorizontal: -8,
+    minHeight: 44,
+  },
+  headerSpacer: { width: 44 },
+  glow: {
+    position: 'absolute',
+    width: 680,
+    height: 540,
+    left: '50%',
+    marginLeft: -340,
+    top: -240,
+  },
+  favoriteHero: {
+    flexDirection: 'row',
+    gap: 16,
+    alignItems: 'center',
+    marginTop: 16,
+  },
+  favoriteTitle: { flex: 1, gap: 4 },
+  favoriteActions: { flexDirection: 'row', gap: 12, marginTop: 20 },
+  playbackButton: {
+    flex: 1,
+    minHeight: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    borderRadius: radius.lg,
+    backgroundColor: colors.elevated,
+    gap: 8,
+  },
+  activeChip: { backgroundColor: colors.primary, borderColor: colors.primary },
+  onPrimary: { color: colors.onPrimary },
+  filters: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  chip: {
+    minHeight: 36,
+    paddingHorizontal: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: '#63636b',
+    backgroundColor: colors.card,
+  },
+  empty: { marginTop: 14 },
+  historyGroup: { marginTop: 14 },
+  playlistHero: { alignItems: 'center', marginTop: 12, gap: 5 },
+  center: { textAlign: 'center', marginTop: 12 },
+  playlistActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 16,
+    marginBottom: 10,
+    gap: 12,
+  },
+  addSongs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+    gap: 8,
+    paddingHorizontal: 15,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: '#63636b',
+  },
+  spacer: { flex: 1 },
+  disc: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -77,18 +77,20 @@ export function DetailIcon({
   size,
   onPress,
   circle,
+  selected,
 }: {
   name: string;
   image: ImageSourcePropType;
   size: number;
   onPress?: () => void;
   circle?: boolean;
+  selected?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={name}
-      accessibilityState={{ disabled: !onPress }}
+      accessibilityState={{ disabled: !onPress, selected }}
       disabled={!onPress}
       onPress={onPress}
       style={[styles.iconButton, circle && styles.circle]}
@@ -145,23 +147,38 @@ export function DetailBar({
 export function DetailActions({
   album,
   onShare,
+  favorite,
+  onFavorite,
+  saved,
+  onSave,
 }: {
   album?: boolean;
   onShare: () => void;
+  favorite: boolean;
+  onFavorite: () => void;
+  saved?: boolean;
+  onSave?: () => void;
 }) {
+  const heart = favorite
+    ? require('../assets/heart-solid.png')
+    : require('../assets/heart-outline.png');
   return (
     <View style={styles.actions}>
       {album ? (
         <>
           <DetailIcon
-            name="Favorite album"
-            image={require('../assets/heart-outline.png')}
+            name={favorite ? 'Remove album from Favorites' : 'Favorite album'}
+            image={heart}
             size={24}
+            selected={favorite}
+            onPress={onFavorite}
           />
           <DetailIcon
-            name="Save album"
+            name={saved ? 'Remove saved album' : 'Save album'}
             image={require('../assets/plus.png')}
             size={24}
+            selected={saved}
+            onPress={onSave}
           />
           <DetailIcon
             name="Album options"
@@ -171,20 +188,29 @@ export function DetailActions({
         </>
       ) : (
         <>
-          <View
-            accessible
+          <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Favorite artist"
-            accessibilityState={{ disabled: true }}
+            accessibilityLabel={
+              favorite ? 'Remove artist from Favorites' : 'Favorite artist'
+            }
+            accessibilityState={{ selected: favorite }}
+            onPress={onFavorite}
             style={styles.favorite}
           >
             <Image
-              source={require('../assets/favorite.png')}
+              source={favorite ? heart : require('../assets/favorite.png')}
               style={styles.favoriteIcon}
               accessible={false}
             />
-            <Text style={[detailType.callout, styles.white]}>Favorite</Text>
-          </View>
+            <Text
+              style={[
+                detailType.callout,
+                favorite ? styles.amber : styles.white,
+              ]}
+            >
+              {favorite ? 'Favorited' : 'Favorite'}
+            </Text>
+          </Pressable>
           <DetailIcon
             name="Share artist"
             image={require('../assets/artist-share.png')}
@@ -248,6 +274,7 @@ const styles = StyleSheet.create({
     borderColor: '#63636b',
   },
   favoriteIcon: { width: 18, height: 18 },
+  amber: { color: colors.primary },
   white: { color: colors.text },
   space: { flex: 1 },
   play: {

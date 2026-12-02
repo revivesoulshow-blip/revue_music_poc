@@ -12,6 +12,8 @@ import TrackPlayer, {
   useIsPlaying,
   useProgress,
 } from 'react-native-track-player';
+import { sampleForUrl } from '../../library/libraryData';
+import { useLocalLibrary } from '../../library/LocalLibrary';
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
 import { colors, radius } from '../../../theme';
@@ -29,15 +31,20 @@ const tabs = [
     image: require('../assets/tab-search.png'),
     activeImage: require('../assets/tab-search-active.png'),
   },
-  { label: 'Library', image: require('../assets/tab-library.png') },
+  {
+    label: 'Library',
+    image: require('../assets/tab-library.png'),
+    activeImage: require('../assets/tab-library-active.png'),
+  },
   { label: 'Profile', image: require('../assets/tab-profile.png') },
 ];
 
-export type BrowseTab = 'Home' | 'Search';
+export type BrowseTab = 'Home' | 'Search' | 'Library';
 
 type Props = {
   activeTab: BrowseTab;
   onSearch: () => void;
+  onLibrary: () => void;
   bottomInset: number;
   status: 'ready' | 'loading' | 'error';
   onHome: () => void;
@@ -50,6 +57,7 @@ export function HomeDock({
   activeTab,
   onHome,
   onSearch,
+  onLibrary,
   onOpenPlayer,
 }: Props) {
   return (
@@ -88,6 +96,8 @@ export function HomeDock({
               ? onHome
               : tab.label === 'Search'
               ? onSearch
+              : tab.label === 'Library'
+              ? onLibrary
               : undefined;
           return (
             <Pressable
@@ -117,6 +127,9 @@ export function HomeDock({
 
 function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
   const track = useActiveTrack();
+  const { data, toggle } = useLocalLibrary();
+  const sample = sampleForUrl(track?.url);
+  const favorite = !!sample && data.songs.includes(sample.id);
   const { playing, bufferingDuringPlay } = useIsPlaying();
   const { position, duration } = useProgress(1000);
   const playRequested = playing || bufferingDuringPlay;
@@ -161,19 +174,28 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
             </Text>
           </View>
         </Pressable>
-        <View
+        <Pressable
           style={styles.favorite}
-          accessible
           accessibilityRole="button"
-          accessibilityLabel="Favorite"
-          accessibilityState={{ disabled: true }}
+          accessibilityLabel={
+            favorite ? 'Remove from Favorites' : 'Add to Favorites'
+          }
+          accessibilityState={{ disabled: !sample, selected: favorite }}
+          disabled={!sample}
+          onPress={() => {
+            if (sample) toggle('songs', sample.id);
+          }}
         >
           <Image
-            source={require('../assets/heart.png')}
-            style={styles.heart}
+            source={
+              favorite
+                ? require('../../library/assets/favorite-row.png')
+                : require('../assets/heart.png')
+            }
+            style={favorite ? styles.favoriteIcon : styles.heart}
             accessible={false}
           />
-        </View>
+        </Pressable>
         <Pressable
           hitSlop={4}
           onPress={togglePlayback}
@@ -234,6 +256,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   heart: { width: 22, height: 22 },
+  favoriteIcon: { width: 20, height: 20 },
   play: {
     width: 40,
     height: 40,

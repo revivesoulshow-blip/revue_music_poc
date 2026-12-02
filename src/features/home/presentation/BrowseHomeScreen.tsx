@@ -18,6 +18,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topGlow } from '../../../catalog/artwork/catalogArtwork';
 import { CatalogDetailScreen } from '../../catalogDetails/presentation/CatalogDetailScreen';
 import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
+import { LibrarySampleObserver } from '../../library/LocalLibrary';
+import { LibraryScreen } from '../../library/presentation/LibraryScreen';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
@@ -156,6 +158,18 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
           />
         </View>
       )}
+      {tab === 'Library' && (
+        <View style={[styles.homePane, detail && styles.hidden]}>
+          <LibraryScreen
+            topInset={insets.top}
+            bottomInset={insets.bottom}
+            foreground={!detail}
+            onBack={showHome}
+            onOpen={pushDetail}
+          />
+        </View>
+      )}
+      {status === 'ready' && <LibrarySampleObserver />}
       {detail && (
         <CatalogDetailScreen
           key={`${detail.kind}/${detail.title}`}
@@ -180,6 +194,10 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
           onSearch={() => {
             setDetails([]);
             setTab('Search');
+          }}
+          onLibrary={() => {
+            setDetails([]);
+            setTab('Library');
           }}
           onOpenPlayer={() => setPlayerOpen(true)}
         />

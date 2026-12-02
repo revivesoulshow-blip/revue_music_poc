@@ -17,6 +17,8 @@ type Props = {
   onClose: () => void;
   onAppend: () => void;
   onShare: () => void;
+  favorite: boolean;
+  onFavorite?: () => void;
 };
 
 export function TrackOptions({
@@ -25,10 +27,13 @@ export function TrackOptions({
   onClose,
   onAppend,
   onShare,
+  favorite,
+  onFavorite,
 }: Props) {
   const options = [
     {
-      title: 'Add to Favorites',
+      title: favorite ? 'Remove from Favorites' : 'Add to Favorites',
+      action: onFavorite,
       icon: require('../assets/option-heart.png'),
       muted: true,
     },

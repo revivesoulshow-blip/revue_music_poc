@@ -11,6 +11,7 @@ import type { AuthMember } from './src/features/auth/authGateway';
 import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
 import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
+import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
 
@@ -75,10 +76,12 @@ function App() {
         />
       )}
       {entry.screen === 'home' && (
-        <BrowseHomeScreen
-          firstName={entry.member.firstName}
-          premium={entry.premiumPreview}
-        />
+        <LocalLibraryProvider>
+          <BrowseHomeScreen
+            firstName={entry.member.firstName}
+            premium={entry.premiumPreview}
+          />
+        </LocalLibraryProvider>
       )}
       {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>

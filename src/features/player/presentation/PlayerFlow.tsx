@@ -11,6 +11,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalLibrary } from '../../library/LocalLibrary';
+import { sampleForUrl } from '../../library/libraryData';
 import { useActiveTrack } from 'react-native-track-player';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Artwork } from '../../../components/Artwork';
@@ -35,6 +37,12 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState<'player' | 'queue' | 'options'>('player');
   const [notice, setNotice] = useState<string>();
   const track = useActiveTrack();
+  const library = useLocalLibrary();
+  const sample = sampleForUrl(track?.url);
+  const favorite = !!sample && library.data.songs.includes(sample.id);
+  const onFavorite = sample
+    ? () => library.toggle('songs', sample.id)
+    : undefined;
   const queue = usePlayerQueue(showError);
   const artworkSize = Math.max(0, Math.min(width - 48, height * 0.43, 420));
 
@@ -177,9 +185,17 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
                   ) : null}
                 </View>
                 <IconButton
-                  label="Add to Favorites"
-                  artwork={require('../assets/heart.png')}
+                  label={
+                    favorite ? 'Remove from Favorites' : 'Add to Favorites'
+                  }
+                  artwork={
+                    favorite
+                      ? require('../../catalogDetails/assets/heart-solid.png')
+                      : require('../assets/heart.png')
+                  }
                   width={24}
+                  selected={favorite}
+                  onPress={onFavorite}
                 />
               </View>
               <PlayerProgress onError={showError} />
@@ -233,6 +249,8 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
             onClose={goBack}
             onAppend={appendTrack}
             onShare={shareTrack}
+            favorite={favorite}
+            onFavorite={onFavorite}
           />
         )}
       </View>
