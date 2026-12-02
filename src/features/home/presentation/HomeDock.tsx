@@ -36,15 +36,21 @@ const tabs = [
     image: require('../assets/tab-library.png'),
     activeImage: require('../assets/tab-library-active.png'),
   },
-  { label: 'Profile', image: require('../assets/tab-profile.png') },
+  {
+    label: 'Profile',
+    image: require('../assets/tab-profile.png'),
+    activeImage: require('../assets/tab-profile-active.png'),
+  },
 ];
 
-export type BrowseTab = 'Home' | 'Search' | 'Library';
+export type BrowseTab = 'Home' | 'Search' | 'Library' | 'Profile';
 
 type Props = {
   activeTab: BrowseTab;
   onSearch: () => void;
   onLibrary: () => void;
+  onProfile: () => void;
+  showMiniPlayer?: boolean;
   bottomInset: number;
   status: 'ready' | 'loading' | 'error';
   onHome: () => void;
@@ -58,6 +64,8 @@ export function HomeDock({
   onHome,
   onSearch,
   onLibrary,
+  onProfile,
+  showMiniPlayer = true,
   onOpenPlayer,
 }: Props) {
   return (
@@ -69,8 +77,10 @@ export function HomeDock({
           [1, 1],
         ]}
       />
-      {status === 'ready' && <HomeMiniPlayer onOpen={onOpenPlayer} />}
-      {status === 'loading' && (
+      {showMiniPlayer && status === 'ready' && (
+        <HomeMiniPlayer onOpen={onOpenPlayer} />
+      )}
+      {showMiniPlayer && status === 'loading' && (
         <View style={[styles.mini, styles.feedback]}>
           <ActivityIndicator
             color={colors.primary}
@@ -78,7 +88,7 @@ export function HomeDock({
           />
         </View>
       )}
-      {status === 'error' && (
+      {showMiniPlayer && status === 'error' && (
         <View style={[styles.mini, styles.feedback]}>
           <Text accessibilityRole="alert" style={type.caption}>
             Sample playback is unavailable.
@@ -98,7 +108,7 @@ export function HomeDock({
               ? onSearch
               : tab.label === 'Library'
               ? onLibrary
-              : undefined;
+              : onProfile;
           return (
             <Pressable
               key={tab.label}

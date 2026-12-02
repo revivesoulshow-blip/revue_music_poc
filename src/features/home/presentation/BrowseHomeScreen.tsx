@@ -20,6 +20,9 @@ import { CatalogDetailScreen } from '../../catalogDetails/presentation/CatalogDe
 import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
 import { LibrarySampleObserver } from '../../library/LocalLibrary';
 import { LibraryScreen } from '../../library/presentation/LibraryScreen';
+import type { AuthMember } from '../../auth/authGateway';
+import type { MembershipState, ProfilePage } from '../../profile/profileModel';
+import { ProfileScreen } from '../../profile/presentation/ProfileScreen';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
@@ -38,9 +41,22 @@ import {
 } from './HomeSections';
 import { type } from './homeStyles';
 
-type Props = { firstName?: string; premium?: boolean };
+type Props = {
+  member: AuthMember;
+  membership: MembershipState;
+  onSignOut: () => Promise<void>;
+  onChangePassword?: (current: string, next: string) => Promise<void>;
+};
 
-export function BrowseHomeScreen({ firstName, premium = false }: Props) {
+export function BrowseHomeScreen({
+  member,
+  membership,
+  onSignOut,
+  onChangePassword,
+}: Props) {
+  const premium = membership === 'premium';
+  const [profilePage, setProfilePage] = useState<ProfilePage>('overview');
+  const profileForm = profilePage === 'details' || profilePage === 'password';
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
@@ -87,7 +103,7 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
     };
   }, []);
   const status = useHomePlayback();
-  const name = firstName || 'Listener';
+  const name = member.firstName || 'Listener';
   const hour = new Date().getHours();
   const greeting =
     hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
@@ -170,6 +186,19 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
         </View>
       )}
       {status === 'ready' && <LibrarySampleObserver />}
+      {tab === 'Profile' && (
+        <ProfileScreen
+          member={member}
+          membership={membership}
+          page={profilePage}
+          top={insets.top + (profilePage === 'overview' ? 0 : 2)}
+          bottom={insets.bottom}
+          onBack={showHome}
+          onNavigate={setProfilePage}
+          onSignOut={onSignOut}
+          onChangePassword={onChangePassword}
+        />
+      )}
       {detail && (
         <CatalogDetailScreen
           key={`${detail.kind}/${detail.title}`}
@@ -181,27 +210,34 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
           onOpen={pushDetail}
         />
       )}
-      {(tab === 'Home' || detail || !keyboardVisible) && (
-        <HomeDock
-          bottomInset={insets.bottom}
-          status={status}
-          activeTab={tab}
-          onHome={() =>
-            tab === 'Home' && !detail
-              ? scroll.current?.scrollTo({ y: 0 })
-              : showHome()
-          }
-          onSearch={() => {
-            setDetails([]);
-            setTab('Search');
-          }}
-          onLibrary={() => {
-            setDetails([]);
-            setTab('Library');
-          }}
-          onOpenPlayer={() => setPlayerOpen(true)}
-        />
-      )}
+      {(tab === 'Home' || detail || !keyboardVisible) &&
+        (tab !== 'Profile' || !profileForm) && (
+          <HomeDock
+            bottomInset={insets.bottom}
+            status={status}
+            activeTab={tab}
+            onHome={() =>
+              tab === 'Home' && !detail
+                ? scroll.current?.scrollTo({ y: 0 })
+                : showHome()
+            }
+            onSearch={() => {
+              setDetails([]);
+              setTab('Search');
+            }}
+            onLibrary={() => {
+              setDetails([]);
+              setTab('Library');
+            }}
+            onProfile={() => {
+              setDetails([]);
+              setProfilePage('overview');
+              setTab('Profile');
+            }}
+            showMiniPlayer={tab !== 'Profile' || profilePage === 'overview'}
+            onOpenPlayer={() => setPlayerOpen(true)}
+          />
+        )}
       {playerOpen && <PlayerFlow onClose={() => setPlayerOpen(false)} />}
     </View>
   );

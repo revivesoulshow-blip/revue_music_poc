@@ -14,10 +14,16 @@ import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScr
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
+import { changeBase44Password, signOutBase44 } from './src/data/base44Source';
+import { resetPlaybackSession } from './src/player/setup';
+import {
+  previewMember,
+  type MembershipState,
+} from './src/features/profile/profileModel';
 
 type Entry =
   | { screen: 'restoring' | 'auth' | 'prototype' }
-  | { screen: 'home'; member: AuthMember; premiumPreview?: boolean };
+  | { screen: 'home'; member: AuthMember; membershipPreview?: MembershipState };
 
 function App() {
   const [entry, setEntry] = useState<Entry>({ screen: 'restoring' });
@@ -45,13 +51,17 @@ function App() {
         setEntry({ screen: 'auth' }),
       );
       DevSettings.addMenuItem('Preview Home (Standard)', () =>
-        setEntry({ screen: 'home', member: { firstName: 'Grace' } }),
+        setEntry({
+          screen: 'home',
+          member: previewMember,
+          membershipPreview: 'standard',
+        }),
       );
       DevSettings.addMenuItem('Preview Home (Premium)', () =>
         setEntry({
           screen: 'home',
-          member: { firstName: 'Grace' },
-          premiumPreview: true,
+          member: previewMember,
+          membershipPreview: 'premium',
         }),
       );
       DevSettings.addMenuItem('Open playback prototype', () =>
@@ -59,6 +69,15 @@ function App() {
       );
     }
   }, []);
+
+  const memberId = entry.screen === 'home' ? entry.member.id : undefined;
+
+  async function signOut() {
+    if (entry.screen === 'home' && !entry.membershipPreview)
+      await signOutBase44();
+    await resetPlaybackSession().catch(() => {});
+    setEntry({ screen: 'auth' });
+  }
 
   return (
     <SafeAreaProvider style={styles.screen}>
@@ -78,8 +97,15 @@ function App() {
       {entry.screen === 'home' && (
         <LocalLibraryProvider>
           <BrowseHomeScreen
-            firstName={entry.member.firstName}
-            premium={entry.premiumPreview}
+            member={entry.member}
+            membership={entry.membershipPreview ?? 'unknown'}
+            onSignOut={signOut}
+            onChangePassword={
+              memberId
+                ? (current, next) =>
+                    changeBase44Password(memberId, current, next)
+                : undefined
+            }
           />
         </LocalLibraryProvider>
       )}
