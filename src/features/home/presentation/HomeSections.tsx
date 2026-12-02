@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
 import {
@@ -10,7 +17,7 @@ import {
 } from '../../../catalog/previewCatalog';
 import { type } from './homeStyles';
 
-export function FeaturedRelease() {
+export function FeaturedRelease({ onOpen }: { onOpen: () => void }) {
   return (
     <View style={styles.hero}>
       <CoverBackdrop
@@ -21,16 +28,21 @@ export function FeaturedRelease() {
           [1, 0.92],
         ]}
       />
-      <View style={styles.newBadge}>
-        <Text style={[type.overline, styles.newLabel]}>NEW</Text>
-      </View>
-      <Text style={[type.overline, styles.releaseLabel]}>
-        NEW RELEASE · ALBUM
-      </Text>
-      <Text accessibilityRole="header" style={type.title}>
-        {featuredRelease.title}
-      </Text>
-      <Text style={type.callout}>{featuredRelease.subtitle}</Text>
+      <Pressable
+        accessibilityRole="link"
+        accessibilityLabel={`Open album ${featuredRelease.title}`}
+        onPress={onOpen}
+        style={styles.heroContent}
+      >
+        <View style={styles.newBadge}>
+          <Text style={[type.overline, styles.newLabel]}>NEW</Text>
+        </View>
+        <Text style={[type.overline, styles.releaseLabel]}>
+          NEW RELEASE · ALBUM
+        </Text>
+        <Text style={type.title}>{featuredRelease.title}</Text>
+        <Text style={type.callout}>{featuredRelease.subtitle}</Text>
+      </Pressable>
       <View
         accessible
         accessibilityRole="button"
@@ -82,10 +94,12 @@ export function CoverCarousel({
   title,
   items,
   playlist,
+  onOpen,
 }: {
   title: string;
   items: Cover[];
   playlist?: boolean;
+  onOpen?: (item: Cover) => void;
 }) {
   return (
     <Section title={title}>
@@ -95,7 +109,14 @@ export function CoverCarousel({
         contentContainerStyle={styles.carousel}
       >
         {items.map(item => (
-          <View key={item.title} style={styles.album}>
+          <Pressable
+            key={item.title}
+            style={styles.album}
+            accessibilityRole={onOpen ? 'link' : undefined}
+            accessibilityLabel={onOpen ? `Open album ${item.title}` : undefined}
+            onPress={onOpen ? () => onOpen(item) : undefined}
+            disabled={!onOpen}
+          >
             <View style={styles.cover}>
               <Image
                 source={item.artwork}
@@ -128,7 +149,7 @@ export function CoverCarousel({
                 {item.subtitle}
               </Text>
             </View>
-          </View>
+          </Pressable>
         ))}
       </ScrollView>
     </Section>
@@ -224,6 +245,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   backdrop: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  heroContent: { gap: 6, alignSelf: 'stretch' },
   newBadge: {
     alignSelf: 'flex-start',
     borderRadius: radius.sm,

@@ -6,6 +6,7 @@ import {
   type ComponentRef,
 } from 'react';
 import {
+  BackHandler,
   Image,
   Keyboard,
   ScrollView,
@@ -15,10 +16,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topGlow } from '../../../catalog/artwork/catalogArtwork';
+import { CatalogDetailScreen } from '../../catalogDetails/presentation/CatalogDetailScreen';
+import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
-import { playlists, releases } from '../../../catalog/previewCatalog';
+import {
+  featuredRelease,
+  playlists,
+  releases,
+} from '../../../catalog/previewCatalog';
 import { useHomePlayback } from '../useHomePlayback';
 import { HomeDock, type BrowseTab } from './HomeDock';
 import {
@@ -36,9 +43,32 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [tab, setTab] = useState<BrowseTab>('Home');
+  const [details, setDetails] = useState<CatalogRoute[]>([]);
+  const detail = details[details.length - 1];
+  const pushDetail = useCallback((route: CatalogRoute) => {
+    Keyboard.dismiss();
+    setDetails(previous => [...previous, route]);
+  }, []);
+  const goBack = useCallback(
+    () => setDetails(previous => previous.slice(0, -1)),
+    [],
+  );
+
+  useEffect(() => {
+    if (!detail) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        goBack();
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [detail, goBack]);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const showHome = useCallback(() => {
     Keyboard.dismiss();
+    setDetails([]);
     setTab('Home');
   }, []);
 
@@ -62,7 +92,9 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
 
   return (
     <View style={styles.screen}>
-      <View style={[styles.homePane, tab !== 'Home' && styles.hidden]}>
+      <View
+        style={[styles.homePane, (tab !== 'Home' || detail) && styles.hidden]}
+      >
         <Image source={topGlow} style={styles.glow} accessible={false} />
         <View style={[styles.statusBackdrop, { height: insets.top }]} />
         <ScrollView
@@ -87,8 +119,16 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
               </Text>
             </View>
           </View>
-          <FeaturedRelease />
-          <CoverCarousel title="New Releases" items={releases} />
+          <FeaturedRelease
+            onOpen={() =>
+              pushDetail({ kind: 'album', title: featuredRelease.title })
+            }
+          />
+          <CoverCarousel
+            title="New Releases"
+            items={releases}
+            onOpen={item => pushDetail({ kind: 'album', title: item.title })}
+          />
           <CoverCarousel
             title="Featured Playlists"
             items={playlists}
@@ -99,24 +139,48 @@ export function BrowseHomeScreen({ firstName, premium = false }: Props) {
         </ScrollView>
       </View>
       {tab === 'Search' && (
-        <View style={[styles.homePane, { paddingTop: insets.top }]}>
+        <View
+          style={[
+            styles.homePane,
+            { paddingTop: insets.top },
+            detail && styles.hidden,
+          ]}
+        >
           <SearchScreen
             premium={premium}
             bottomInset={insets.bottom}
             keyboardVisible={keyboardVisible}
             onBack={showHome}
+            foreground={!detail}
+            onOpen={pushDetail}
           />
         </View>
       )}
-      {(tab === 'Home' || !keyboardVisible) && (
+      {detail && (
+        <CatalogDetailScreen
+          key={`${detail.kind}/${detail.title}`}
+          route={detail}
+          topInset={insets.top}
+          bottomInset={insets.bottom}
+          premium={premium}
+          onBack={goBack}
+          onOpen={pushDetail}
+        />
+      )}
+      {(tab === 'Home' || detail || !keyboardVisible) && (
         <HomeDock
           bottomInset={insets.bottom}
           status={status}
           activeTab={tab}
           onHome={() =>
-            tab === 'Home' ? scroll.current?.scrollTo({ y: 0 }) : showHome()
+            tab === 'Home' && !detail
+              ? scroll.current?.scrollTo({ y: 0 })
+              : showHome()
           }
-          onSearch={() => setTab('Search')}
+          onSearch={() => {
+            setDetails([]);
+            setTab('Search');
+          }}
           onOpenPlayer={() => setPlayerOpen(true)}
         />
       )}

@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
+import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import {
   browseGenres,
@@ -30,6 +31,8 @@ type Props = {
   premium: boolean;
   bottomInset: number;
   keyboardVisible: boolean;
+  foreground: boolean;
+  onOpen: (route: CatalogRoute) => void;
   onBack: () => void;
 };
 
@@ -37,6 +40,8 @@ export function SearchScreen({
   premium,
   bottomInset,
   keyboardVisible,
+  foreground,
+  onOpen,
   onBack,
 }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
@@ -75,6 +80,7 @@ export function SearchScreen({
   }
 
   useEffect(() => {
+    if (!foreground) return;
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
       if (query || focused) {
         setQuery('');
@@ -86,7 +92,24 @@ export function SearchScreen({
       return true;
     });
     return () => back.remove();
-  }, [query, focused, onBack]);
+  }, [query, focused, foreground, onBack]);
+
+  function openResult(item: SearchItem) {
+    if (item.kind !== 'Albums' && item.kind !== 'Artists') return;
+    Keyboard.dismiss();
+    input.current?.blur();
+    remember(item.title);
+    onOpen({
+      kind: item.kind === 'Albums' ? 'album' : 'artist',
+      title: item.title,
+    });
+  }
+
+  function openRecent(title: string) {
+    const item = findRecent(title);
+    if (item?.kind === 'Albums' || item?.kind === 'Artists') openResult(item);
+    else choose(title);
+  }
 
   function openPremium(item: SearchItem) {
     Keyboard.dismiss();
@@ -167,7 +190,7 @@ export function SearchScreen({
                   <RecentRow
                     key={title}
                     title={title}
-                    onPress={() => choose(title)}
+                    onPress={() => openRecent(title)}
                   />
                 ))}
               </View>
@@ -228,6 +251,7 @@ export function SearchScreen({
                 premium={premium}
                 onFilter={setFilter}
                 onPremium={openPremium}
+                onOpen={openResult}
               />
             ) : (
               <View style={styles.empty}>
@@ -373,6 +397,7 @@ function SearchResults({
   premium,
   onFilter,
   onPremium,
+  onOpen,
 }: {
   items: SearchItem[];
   term: string;
@@ -380,6 +405,7 @@ function SearchResults({
   premium: boolean;
   onFilter: (filter: SearchFilter) => void;
   onPremium: (item: SearchItem) => void;
+  onOpen: (item: SearchItem) => void;
 }) {
   const top =
     filter === 'All'
@@ -396,14 +422,20 @@ function SearchResults({
               style={styles.topArt}
               accessible={false}
             />
-            <View style={styles.rowContent}>
+            <Pressable
+              style={styles.rowContent}
+              disabled={top.kind !== 'Albums' && top.kind !== 'Artists'}
+              accessibilityRole="link"
+              accessibilityLabel={`Open ${top.title}`}
+              onPress={() => onOpen(top)}
+            >
               <Text numberOfLines={2} style={styles.headline}>
                 {top.title}
               </Text>
               <Text numberOfLines={1} style={styles.caption}>
                 {describe(top)}
               </Text>
-            </View>
+            </Pressable>
             {top.kind !== 'Artists' && (
               <Pressable
                 accessibilityRole="button"
@@ -449,7 +481,13 @@ function SearchResults({
             {kind === 'Artists' ? (
               <View style={styles.artists}>
                 {visible.map(item => (
-                  <View key={resultKey(item)} style={styles.artist}>
+                  <Pressable
+                    key={resultKey(item)}
+                    style={styles.artist}
+                    accessibilityRole="link"
+                    accessibilityLabel={`Open artist ${item.title}`}
+                    onPress={() => onOpen(item)}
+                  >
                     <Image
                       source={item.artwork}
                       style={styles.artistArt}
@@ -461,7 +499,7 @@ function SearchResults({
                     >
                       {item.title}
                     </Text>
-                  </View>
+                  </Pressable>
                 ))}
               </View>
             ) : (
@@ -470,6 +508,9 @@ function SearchResults({
                   key={resultKey(item)}
                   item={item}
                   query={term}
+                  onDetail={
+                    item.kind === 'Albums' ? () => onOpen(item) : undefined
+                  }
                   onPremium={
                     !premium && item.premium ? () => onPremium(item) : undefined
                   }
@@ -487,19 +528,21 @@ function ResultRow({
   item,
   query,
   onPremium,
+  onDetail,
 }: {
   item: SearchItem;
   query: string;
   onPremium?: () => void;
+  onDetail?: () => void;
 }) {
   const start = item.title.toLowerCase().indexOf(query.toLowerCase());
   const end = start + query.length;
   return (
     <Pressable
       style={styles.resultRow}
-      onPress={onPremium}
-      disabled={!onPremium}
-      accessibilityRole={onPremium ? 'button' : undefined}
+      onPress={onPremium ?? onDetail}
+      disabled={!onPremium && !onDetail}
+      accessibilityRole={onDetail ? 'link' : onPremium ? 'button' : undefined}
     >
       <Image source={item.artwork} style={styles.rowArt} accessible={false} />
       <View style={styles.rowContent}>
