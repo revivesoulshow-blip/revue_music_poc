@@ -54,7 +54,10 @@ const mixes: SearchItem[] = playlists.map(item => ({
 
 export const browseGenres = [
   ...genres,
-  { title: 'Holy Day Music', artwork: require('./assets/genre-holy.jpg') },
+  {
+    title: 'Holy Day Music',
+    artwork: require('../../catalog/artwork/genre-holy.jpg'),
+  },
   { title: 'Jazz', artwork: require('../../catalog/artwork/cover-04.jpg') },
 ];
 export const suggestedGenres = [

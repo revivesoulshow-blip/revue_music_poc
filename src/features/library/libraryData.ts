@@ -6,6 +6,7 @@ import {
   popularTracks,
   releases,
 } from '../../catalog/previewCatalog';
+import { giveUsYahshua } from '../../catalog/discoveryCatalog';
 import { sampleTracks } from '../../data/sampleSource';
 import type { RsmTrack } from '../../data/types';
 
@@ -26,11 +27,17 @@ export type LocalLibrary = {
   played: { id: string; at: number }[];
 };
 
-const songId = (title: string) => `preview/${title}`;
+export const previewSongId = (title: string) => `preview/${title}`;
 
 export const librarySongs: LibrarySong[] = [
-  ...[...popularTracks, releases[0], releases[2], releases[3]].map(track => ({
-    id: songId(track.title),
+  ...[
+    ...popularTracks,
+    releases[0],
+    releases[2],
+    releases[3],
+    giveUsYahshua,
+  ].map(track => ({
+    id: previewSongId(track.title),
     title:
       track.title === featuredRelease.title.toUpperCase()
         ? featuredRelease.title
@@ -66,7 +73,7 @@ export const initialLibrary: LocalLibrary = {
     'STILL STANDING',
     'BLESSINGS ON ME',
     'CHOSEN & ROYAL',
-  ].map(songId),
+  ].map(previewSongId),
   artists: [],
   albums: [],
   saved: [featuredRelease.title, 'STILL STANDING'],
@@ -79,7 +86,7 @@ export const initialLibrary: LocalLibrary = {
         'Seven Trumpets',
         'STILL STANDING',
         featuredRelease.title.toUpperCase(),
-      ].map(songId),
+      ].map(previewSongId),
     },
     {
       id: 'late-night',
@@ -89,7 +96,7 @@ export const initialLibrary: LocalLibrary = {
         'LOVE DON’T RUN',
         'BLESSINGS ON ME',
         'Seven Trumpets',
-      ].map(songId),
+      ].map(previewSongId),
     },
     {
       id: 'workout',
@@ -99,7 +106,7 @@ export const initialLibrary: LocalLibrary = {
         'CHOSEN & ROYAL',
         'SET APART & OUTSIDE',
         'BLESSINGS ON ME',
-      ].map(songId),
+      ].map(previewSongId),
     },
   ],
   played: [],

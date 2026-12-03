@@ -2,9 +2,9 @@ import type { ImageSourcePropType } from 'react-native';
 import {
   featuredRelease,
   popularTracks,
-  releases,
   type Cover,
 } from '../../catalog/previewCatalog';
+import { newReleases } from '../../catalog/discoveryCatalog';
 
 export type CatalogRoute = { kind: 'album' | 'artist'; title: string };
 type DurationTrack = { title: string; duration: string; premium?: boolean };
@@ -23,7 +23,7 @@ export type ArtistDetail = {
   about?: string;
 };
 
-const albums: AlbumDetail[] = [featuredRelease, ...releases].map(album => {
+const albums: AlbumDetail[] = newReleases.map(album => {
   if (album.title === featuredRelease.title) {
     return {
       ...album,
