@@ -77,6 +77,10 @@ export function BrowseHomeScreen({
     setPlayerMode(playerPreview?.mode);
   }, [playerPreview]);
   const [tab, setTab] = useState<BrowseTab>('Home');
+  const [libraryVisit, setLibraryVisit] = useState<{
+    key: number;
+    playlistId?: string;
+  }>({ key: 0 });
   const [details, setDetails] = useState<BrowseRoute[]>([]);
   const detail = details[details.length - 1];
   const pushDetail = useCallback((route: BrowseRoute) => {
@@ -239,6 +243,8 @@ export function BrowseHomeScreen({
       {tab === 'Library' && (
         <View style={[styles.homePane, detail && styles.hidden]}>
           <LibraryScreen
+            key={libraryVisit.key}
+            initialPlaylistId={libraryVisit.playlistId}
             topInset={insets.top}
             bottomInset={insets.bottom}
             foreground={!detail}
@@ -309,6 +315,7 @@ export function BrowseHomeScreen({
             }}
             onLibrary={() => {
               setDetails([]);
+              setLibraryVisit(previous => ({ key: previous.key }));
               setTab('Library');
             }}
             onProfile={() => {
@@ -329,6 +336,15 @@ export function BrowseHomeScreen({
           key={playerMode}
           designPreview={playerMode === 'live' ? undefined : playerMode}
           onClose={() => setPlayerMode(undefined)}
+          onViewPlaylist={playlistId => {
+            setDetails([]);
+            setLibraryVisit(previous => ({
+              key: previous.key + 1,
+              playlistId,
+            }));
+            setTab('Library');
+            setPlayerMode(undefined);
+          }}
         />
       )}
     </View>

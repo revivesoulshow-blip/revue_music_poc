@@ -42,6 +42,7 @@ type Page =
 type Props = {
   topInset: number;
   bottomInset: number;
+  initialPlaylistId?: string;
   foreground: boolean;
   onBack: () => void;
   onOpen: (route: CatalogRoute) => void;
@@ -51,13 +52,19 @@ type Props = {
 export function LibraryScreen({
   topInset,
   bottomInset,
+  initialPlaylistId,
   foreground,
   onBack,
   onOpen,
   onBrowseReleases,
 }: Props) {
   const { data, createPlaylist, addSongs } = useLocalLibrary();
-  const [page, setPage] = useState<Page>({ kind: 'root' });
+  const [page, setPage] = useState<Page>(() =>
+    initialPlaylistId &&
+    data.playlists.some(item => item.id === initialPlaylistId)
+      ? { kind: 'playlist', id: initialPlaylistId }
+      : { kind: 'root' },
+  );
   const [sheet, setSheet] = useState<'new' | 'add'>();
   const playlist =
     page.kind === 'playlist'

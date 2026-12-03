@@ -12,7 +12,12 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalLibrary } from '../../library/LocalLibrary';
-import { sampleForUrl } from '../../library/libraryData';
+import {
+  findLibrarySong,
+  sampleForUrl,
+  type LibraryPlaylist,
+  type LibrarySong,
+} from '../../library/libraryData';
 import TrackPlayer, {
   RepeatMode,
   State,
@@ -36,6 +41,10 @@ import {
   PreviewEndedSheet,
   type PlayerDesignPreview,
 } from './PremiumPreview';
+import {
+  PlayerPlaylistSheet,
+  PlaylistAddedNotice,
+} from './PlayerPlaylistSheet';
 import { QueueScreen } from './QueueScreen';
 import { TrackOptions } from './TrackOptions';
 
@@ -43,22 +52,32 @@ function showError(message: string) {
   Alert.alert('Playback unavailable', message);
 }
 
+type Notice =
+  | { kind: 'queue' }
+  | { kind: 'playlists'; playlists: LibraryPlaylist[] };
+
 export function PlayerFlow({
   onClose,
+  onViewPlaylist,
   designPreview,
 }: {
   onClose: () => void;
+  onViewPlaylist: (id?: string) => void;
   designPreview?: PlayerDesignPreview;
 }) {
   const { top, bottom } = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const [page, setPage] = useState<'player' | 'queue' | 'options'>('player');
-  const [notice, setNotice] = useState<string>();
+  const [page, setPage] = useState<
+    'player' | 'queue' | 'options' | 'playlists' | 'newPlaylist'
+  >('player');
+  const [notice, setNotice] = useState<Notice>();
+  const [playlistSong, setPlaylistSong] = useState<LibrarySong>();
   const track = useActiveTrack();
   const playback = usePlaybackState();
   const [previewDismissed, setPreviewDismissed] = useState(false);
   const showEnded = designPreview === 'ended' && !previewDismissed;
-  const contentHidden = page === 'options' || showEnded;
+  const editingPlaylists = page === 'playlists' || page === 'newPlaylist';
+  const contentHidden = page === 'options' || editingPlaylists || showEnded;
   const displayTitle = designPreview ? featuredRelease.title : track?.title;
   const displayArtist = designPreview
     ? featuredRelease.subtitle
@@ -82,6 +101,7 @@ export function PlayerFlow({
   }
   const library = useLocalLibrary();
   const sample = sampleForUrl(track?.url);
+  const availableSong = sample && findLibrarySong(sample.id);
   const favorite = !!sample && library.data.songs.includes(sample.id);
   const onFavorite = sample
     ? () => library.toggle('songs', sample.id)
@@ -96,6 +116,8 @@ export function PlayerFlow({
 
   const goBack = () => {
     if (showEnded) setPreviewDismissed(true);
+    else if (page === 'newPlaylist') navigate('playlists');
+    else if (page === 'playlists') navigate('options');
     else if (page === 'player') onClose();
     else navigate('player');
   };
@@ -113,7 +135,7 @@ export function PlayerFlow({
     if (!track) return;
     if (await queue.append(track)) {
       navigate('player');
-      setNotice('Added to queue');
+      setNotice({ kind: 'queue' });
     }
   };
 
@@ -284,11 +306,23 @@ export function PlayerFlow({
                   style={styles.playbackError}
                 />
               )}
-            {notice && (
+            {notice?.kind === 'queue' && (
               <PressableNotice
-                text={notice}
+                text="Added to queue"
                 onDismiss={() => setNotice(undefined)}
                 onView={() => navigate('queue')}
+              />
+            )}
+            {notice?.kind === 'playlists' && (
+              <PlaylistAddedNotice
+                playlists={notice.playlists}
+                onView={() =>
+                  onViewPlaylist(
+                    notice.playlists.length === 1
+                      ? notice.playlists[0].id
+                      : undefined,
+                  )
+                }
               />
             )}
             <View style={[styles.footer, { paddingBottom: bottom + 5 }]}>
@@ -330,12 +364,34 @@ export function PlayerFlow({
             onClose={() => setPreviewDismissed(true)}
           />
         )}
+        {editingPlaylists && playlistSong && (
+          <PlayerPlaylistSheet
+            song={playlistSong}
+            bottomInset={bottom}
+            creating={page === 'newPlaylist'}
+            onStartCreating={() => navigate('newPlaylist')}
+            onCancel={goBack}
+            onFinish={destinations => {
+              navigate('player');
+              if (destinations.length)
+                setNotice({ kind: 'playlists', playlists: destinations });
+            }}
+          />
+        )}
         {page === 'options' && track && (
           <TrackOptions
             track={track}
             bottomInset={bottom}
             onClose={goBack}
             onAppend={appendTrack}
+            onAddToPlaylist={
+              availableSong
+                ? () => {
+                    setPlaylistSong(availableSong);
+                    navigate('playlists');
+                  }
+                : undefined
+            }
             onShare={shareTrack}
             favorite={favorite}
             onFavorite={onFavorite}
