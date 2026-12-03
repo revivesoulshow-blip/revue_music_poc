@@ -64,7 +64,9 @@ export function DiscoveryScreen({
       ) : (
         <>
           <View style={[styles.backBar, { paddingTop: topInset + 4 }]}>
-            <BackButton onBack={onBack} />
+            <View style={styles.backDisc}>
+              <BackButton onBack={onBack} />
+            </View>
           </View>
           {route.kind === 'genres' && <AllGenres onOpen={onOpen} />}
           {route.kind === 'newReleases' && (
@@ -478,6 +480,11 @@ const styles = StyleSheet.create({
   inset: { paddingHorizontal: 24 },
   amber: { color: colors.primaryLight },
   backBar: { paddingHorizontal: 16 },
+  backDisc: {
+    alignSelf: 'flex-start',
+    borderRadius: radius.pill,
+    backgroundColor: colors.card,
+  },
   titleBlock: { paddingHorizontal: 24, marginTop: 12, gap: 2 },
   body: {
     color: colors.textMuted,
