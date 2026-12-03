@@ -13,7 +13,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalLibrary } from '../../library/LocalLibrary';
 import { sampleForUrl } from '../../library/libraryData';
-import { useActiveTrack } from 'react-native-track-player';
+import TrackPlayer, {
+  State,
+  useActiveTrack,
+  usePlaybackState,
+} from 'react-native-track-player';
+import { StatusBanner } from '../../states/presentation/StatusBanner';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
@@ -37,6 +42,20 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
   const [page, setPage] = useState<'player' | 'queue' | 'options'>('player');
   const [notice, setNotice] = useState<string>();
   const track = useActiveTrack();
+  const playback = usePlaybackState();
+  const [retrying, setRetrying] = useState(false);
+
+  async function retryTrack() {
+    setRetrying(true);
+    try {
+      await TrackPlayer.retry();
+      await TrackPlayer.play();
+    } catch {
+      showError('Could not retry this track.');
+    } finally {
+      setRetrying(false);
+    }
+  }
   const library = useLocalLibrary();
   const sample = sampleForUrl(track?.url);
   const favorite = !!sample && library.data.songs.includes(sample.id);
@@ -203,6 +222,20 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
                 <Transport {...transport} />
               </View>
             </ScrollView>
+            {page === 'player' && playback.state === State.Error && (
+              <StatusBanner
+                icon={require('../../states/assets/alert.png')}
+                title={
+                  track?.title
+                    ? `Couldn’t play “${track.title}”`
+                    : 'Couldn’t start playback'
+                }
+                message="Try this track again or skip to the next song."
+                busy={retrying}
+                onRetry={retryTrack}
+                style={styles.playbackError}
+              />
+            )}
             {notice && (
               <PressableNotice
                 text={notice}
@@ -317,6 +350,13 @@ function PlayerBackdrop({ artwork }: { artwork?: string }) {
 }
 
 const styles = StyleSheet.create({
+  playbackError: {
+    position: 'absolute',
+    top: 54,
+    left: 16,
+    right: 16,
+    zIndex: 1,
+  },
   screen: { flex: 1, backgroundColor: colors.background },
   contentScreen: { flex: 1 },
   backdrop: { width: '100%', height: '100%' },

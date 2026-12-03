@@ -29,6 +29,9 @@ import type { AuthMember } from '../../auth/authGateway';
 import type { MembershipState, ProfilePage } from '../../profile/profileModel';
 import { ProfileScreen } from '../../profile/presentation/ProfileScreen';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
+import { HomeError, HomeLoading } from '../../states/presentation/HomeStatus';
+import { StatusBanner } from '../../states/presentation/StatusBanner';
+import { useConnectivity } from '../../states/useConnectivity';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
 import {
@@ -107,7 +110,18 @@ export function BrowseHomeScreen({
       hide.remove();
     };
   }, []);
-  const status = useHomePlayback();
+  const { status, retry } = useHomePlayback();
+  const { offline, checking, refresh } = useConnectivity();
+  const [errorDismissed, setErrorDismissed] = useState(false);
+  const homeStatusVisible =
+    tab === 'Home' &&
+    !detail &&
+    !offline &&
+    (status === 'loading' || (status === 'error' && !errorDismissed));
+  const retryPlayback = () => {
+    setErrorDismissed(false);
+    retry();
+  };
   const name = member.firstName || 'Listener';
   const hour = new Date().getHours();
   const greeting =
@@ -116,7 +130,10 @@ export function BrowseHomeScreen({
   return (
     <View style={styles.screen}>
       <View
-        style={[styles.homePane, (tab !== 'Home' || detail) && styles.hidden]}
+        style={[
+          styles.homePane,
+          (tab !== 'Home' || detail || homeStatusVisible) && styles.hidden,
+        ]}
       >
         <Image source={topGlow} style={styles.glow} accessible={false} />
         <View style={[styles.statusBackdrop, { height: insets.top }]} />
@@ -129,6 +146,18 @@ export function BrowseHomeScreen({
             { paddingBottom: insets.bottom + 142 },
           ]}
         >
+          {offline && (
+            <StatusBanner
+              icon={require('../../states/assets/offline.png')}
+              title="You're offline"
+              message="Reconnect to stream music."
+              onRetry={async () => {
+                if ((await refresh()) && status === 'error') retryPlayback();
+              }}
+              busy={checking}
+              style={styles.offlineBanner}
+            />
+          )}
           <View style={styles.header}>
             <View style={styles.greeting}>
               <Text style={type.callout}>{greeting}</Text>
@@ -143,6 +172,7 @@ export function BrowseHomeScreen({
             </View>
           </View>
           <FeaturedRelease
+            dimmed={offline}
             onOpen={() =>
               pushDetail({ kind: 'album', title: featuredRelease.title })
             }
@@ -150,6 +180,7 @@ export function BrowseHomeScreen({
           <CoverCarousel
             title="New Releases"
             items={releases}
+            dimmed={offline}
             onSeeAll={() => pushDetail({ kind: 'newReleases' })}
             onOpen={item => pushDetail({ kind: 'album', title: item.title })}
           />
@@ -168,6 +199,15 @@ export function BrowseHomeScreen({
           />
         </ScrollView>
       </View>
+      {homeStatusVisible &&
+        (status === 'loading' ? (
+          <HomeLoading top={insets.top} />
+        ) : (
+          <HomeError
+            onRetry={retryPlayback}
+            onHome={() => setErrorDismissed(true)}
+          />
+        ))}
       {tab === 'Search' && (
         <View
           style={[
@@ -196,6 +236,7 @@ export function BrowseHomeScreen({
             foreground={!detail}
             onBack={showHome}
             onOpen={pushDetail}
+            onBrowseReleases={() => pushDetail({ kind: 'newReleases' })}
           />
         </View>
       )}
@@ -267,7 +308,11 @@ export function BrowseHomeScreen({
               setProfilePage('overview');
               setTab('Profile');
             }}
-            showMiniPlayer={tab !== 'Profile' || profilePage === 'overview'}
+            showMiniPlayer={
+              !homeStatusVisible &&
+              (tab !== 'Profile' || profilePage === 'overview')
+            }
+            onRetryPlayback={retryPlayback}
             onOpenPlayer={() => setPlayerOpen(true)}
           />
         )}
@@ -288,6 +333,7 @@ const styles = StyleSheet.create({
     width: 660,
     height: 500,
   },
+  offlineBanner: { marginHorizontal: 16, marginBottom: 16, minHeight: 64 },
   statusBackdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
   content: { paddingTop: 8 },
   header: {

@@ -55,6 +55,7 @@ type Props = {
   status: 'ready' | 'loading' | 'error';
   onHome: () => void;
   onOpenPlayer: () => void;
+  onRetryPlayback: () => void;
 };
 
 export function HomeDock({
@@ -67,6 +68,7 @@ export function HomeDock({
   onProfile,
   showMiniPlayer = true,
   onOpenPlayer,
+  onRetryPlayback,
 }: Props) {
   return (
     <View style={styles.dock} pointerEvents="box-none">
@@ -89,11 +91,16 @@ export function HomeDock({
         </View>
       )}
       {showMiniPlayer && status === 'error' && (
-        <View style={[styles.mini, styles.feedback]}>
-          <Text accessibilityRole="alert" style={type.caption}>
-            Sample playback is unavailable.
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Retry sample playback"
+          onPress={onRetryPlayback}
+          style={[styles.mini, styles.feedback]}
+        >
+          <Text style={type.caption}>
+            Sample playback is unavailable. Retry
           </Text>
-        </View>
+        </Pressable>
       )}
       <View
         accessibilityRole="tablist"

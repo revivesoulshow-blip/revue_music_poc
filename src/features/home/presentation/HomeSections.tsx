@@ -17,9 +17,15 @@ import {
 } from '../../../catalog/previewCatalog';
 import { type } from './homeStyles';
 
-export function FeaturedRelease({ onOpen }: { onOpen: () => void }) {
+export function FeaturedRelease({
+  onOpen,
+  dimmed,
+}: {
+  onOpen: () => void;
+  dimmed?: boolean;
+}) {
   return (
-    <View style={styles.hero}>
+    <View style={[styles.hero, dimmed && styles.dimmed]}>
       <CoverBackdrop
         artwork={featuredRelease.artwork}
         stops={[
@@ -106,18 +112,21 @@ export function CoverCarousel({
   playlist,
   onOpen,
   onSeeAll,
+  dimmed,
 }: {
   title: string;
   items: Cover[];
   playlist?: boolean;
   onOpen?: (item: Cover) => void;
   onSeeAll?: () => void;
+  dimmed?: boolean;
 }) {
   return (
     <Section title={title} onSeeAll={onSeeAll}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        style={dimmed && styles.dimmed}
         contentContainerStyle={styles.carousel}
       >
         {items.map(item => (
@@ -256,6 +265,7 @@ export function PopularTracks({
 }
 
 const styles = StyleSheet.create({
+  dimmed: { opacity: 0.45 },
   hero: {
     marginHorizontal: 24,
     minHeight: 236,

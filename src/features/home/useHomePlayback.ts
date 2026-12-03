@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 import { sampleSource } from '../../data/sampleSource';
@@ -9,6 +9,11 @@ export function useHomePlayback() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => {
+    setStatus('loading');
+    setAttempt(previous => previous + 1);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -36,6 +41,12 @@ export function useHomePlayback() {
     }
 
     loadSamples();
+    return () => {
+      active = false;
+    };
+  }, [attempt]);
+
+  useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active' || state === 'background') {
         sessionLog.add(
@@ -45,11 +56,8 @@ export function useHomePlayback() {
       }
     });
 
-    return () => {
-      active = false;
-      subscription.remove();
-    };
+    return () => subscription.remove();
   }, []);
 
-  return status;
+  return { status, retry };
 }

@@ -11,6 +11,7 @@ import {
 import { useIsPlaying, type Track } from 'react-native-track-player';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
+import { StatePanel } from '../../states/presentation/StatePanel';
 import { IconButton, playerType } from './PlayerControls';
 
 type Props = {
@@ -83,7 +84,9 @@ export function QueueScreen({
         <View style={styles.upcoming}>
           <View>
             <Text style={playerType.overline}>NEXT UP</Text>
-            {current?.album ? (
+            {!upcoming.length ? (
+              <Text style={playerType.caption}>Queue is empty</Text>
+            ) : current?.album ? (
               <Text style={playerType.caption}>From {current.album}</Text>
             ) : null}
           </View>
@@ -109,7 +112,12 @@ export function QueueScreen({
             />
           ))
         ) : (
-          <Text style={playerType.callout}>No upcoming tracks.</Text>
+          <StatePanel
+            icon={require('../../states/assets/queue.png')}
+            title="Nothing up next"
+            message="Add a track from the track options menu and it will play after this one."
+            style={styles.empty}
+          />
         )}
       </ScrollView>
     </View>
@@ -201,6 +209,7 @@ function QueueRow({
 }
 
 const styles = StyleSheet.create({
+  empty: { marginTop: 64, paddingHorizontal: 12 },
   screen: { flex: 1 },
   bar: {
     flexDirection: 'row',
