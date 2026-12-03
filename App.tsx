@@ -1,16 +1,11 @@
 import { useEffect, useState } from 'react';
-import {
-  ActivityIndicator,
-  DevSettings,
-  StatusBar,
-  StyleSheet,
-  View,
-} from 'react-native';
+import { DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
 import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
 import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
+import { LaunchScreen } from './src/features/launch/presentation/LaunchScreen';
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
@@ -82,11 +77,7 @@ function App() {
   return (
     <SafeAreaProvider style={styles.screen}>
       <StatusBar barStyle="light-content" />
-      {entry.screen === 'restoring' && (
-        <View style={styles.loading}>
-          <ActivityIndicator color={colors.primary} />
-        </View>
-      )}
+      {entry.screen === 'restoring' && <LaunchScreen />}
       {entry.screen === 'auth' && (
         <AuthFlow
           gateway={base44AuthGateway}
@@ -116,7 +107,6 @@ function App() {
 
 const styles = StyleSheet.create({
   screen: { backgroundColor: colors.background },
-  loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
 });
 
 export default App;
