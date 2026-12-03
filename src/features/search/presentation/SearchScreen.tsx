@@ -34,6 +34,8 @@ type Props = {
   foreground: boolean;
   onOpen: (route: CatalogRoute) => void;
   onBack: () => void;
+  onBrowseGenres: () => void;
+  onOpenGenre: (title: string) => void;
 };
 
 export function SearchScreen({
@@ -43,6 +45,8 @@ export function SearchScreen({
   foreground,
   onOpen,
   onBack,
+  onBrowseGenres,
+  onOpenGenre,
 }: Props) {
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -50,7 +54,6 @@ export function SearchScreen({
   const [focused, setFocused] = useState(false);
   const [filter, setFilter] = useState<SearchFilter>('All');
   const [locked, setLocked] = useState<SearchItem>();
-  const [showAllGenres, setShowAllGenres] = useState(false);
   const { recent, remember, clear } = useRecentSearches();
   const active = focused || query.length > 0;
   const term = query.trim();
@@ -198,29 +201,27 @@ export function SearchScreen({
             <View style={[styles.inset, styles.genres]}>
               <SectionHeading
                 title="Browse by Genre"
-                action={showAllGenres ? undefined : 'See all'}
-                onAction={() => setShowAllGenres(true)}
+                action="See all"
+                onAction={onBrowseGenres}
               />
               <View style={styles.grid}>
-                {browseGenres
-                  .slice(0, showAllGenres ? undefined : 4)
-                  .map(genre => (
-                    <Pressable
-                      key={genre.title}
-                      accessibilityRole="button"
-                      onPress={() => choose(genre.title)}
-                      style={styles.genre}
-                    >
-                      <CoverBackdrop
-                        artwork={genre.artwork}
-                        stops={[
-                          [0, 0.1],
-                          [1, 0.8],
-                        ]}
-                      />
-                      <Text style={styles.headline}>{genre.title}</Text>
-                    </Pressable>
-                  ))}
+                {browseGenres.slice(0, 4).map(genre => (
+                  <Pressable
+                    key={genre.title}
+                    accessibilityRole="button"
+                    onPress={() => onOpenGenre(genre.title)}
+                    style={styles.genre}
+                  >
+                    <CoverBackdrop
+                      artwork={genre.artwork}
+                      stops={[
+                        [0, 0.1],
+                        [1, 0.8],
+                      ]}
+                    />
+                    <Text style={styles.headline}>{genre.title}</Text>
+                  </Pressable>
+                ))}
               </View>
             </View>
           </View>

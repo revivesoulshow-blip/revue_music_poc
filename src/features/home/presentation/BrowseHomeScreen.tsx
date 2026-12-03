@@ -17,7 +17,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { topGlow } from '../../../catalog/artwork/catalogArtwork';
 import { CatalogDetailScreen } from '../../catalogDetails/presentation/CatalogDetailScreen';
-import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
+import {
+  browseRouteKey,
+  isDiscoveryRoute,
+  type BrowseRoute,
+} from '../../discovery/discoveryRoutes';
+import { DiscoveryScreen } from '../../discovery/presentation/DiscoveryScreen';
 import { LibrarySampleObserver } from '../../library/LocalLibrary';
 import { LibraryScreen } from '../../library/presentation/LibraryScreen';
 import type { AuthMember } from '../../auth/authGateway';
@@ -61,9 +66,9 @@ export function BrowseHomeScreen({
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [playerOpen, setPlayerOpen] = useState(false);
   const [tab, setTab] = useState<BrowseTab>('Home');
-  const [details, setDetails] = useState<CatalogRoute[]>([]);
+  const [details, setDetails] = useState<BrowseRoute[]>([]);
   const detail = details[details.length - 1];
-  const pushDetail = useCallback((route: CatalogRoute) => {
+  const pushDetail = useCallback((route: BrowseRoute) => {
     Keyboard.dismiss();
     setDetails(previous => [...previous, route]);
   }, []);
@@ -145,6 +150,7 @@ export function BrowseHomeScreen({
           <CoverCarousel
             title="New Releases"
             items={releases}
+            onSeeAll={() => pushDetail({ kind: 'newReleases' })}
             onOpen={item => pushDetail({ kind: 'album', title: item.title })}
           />
           <CoverCarousel
@@ -152,8 +158,14 @@ export function BrowseHomeScreen({
             items={playlists}
             playlist
           />
-          <GenreGrid />
-          <PopularTracks premium={premium} />
+          <GenreGrid
+            onOpen={title => pushDetail({ kind: 'genre', title })}
+            onSeeAll={() => pushDetail({ kind: 'genres' })}
+          />
+          <PopularTracks
+            premium={premium}
+            onSeeAll={() => pushDetail({ kind: 'popularTracks' })}
+          />
         </ScrollView>
       </View>
       {tab === 'Search' && (
@@ -171,6 +183,8 @@ export function BrowseHomeScreen({
             onBack={showHome}
             foreground={!detail}
             onOpen={pushDetail}
+            onBrowseGenres={() => pushDetail({ kind: 'genres' })}
+            onOpenGenre={title => pushDetail({ kind: 'genre', title })}
           />
         </View>
       )}
@@ -199,9 +213,28 @@ export function BrowseHomeScreen({
           onChangePassword={onChangePassword}
         />
       )}
-      {detail && (
+      {details.map((route, index) =>
+        isDiscoveryRoute(route) ? (
+          <View
+            key={`${browseRouteKey(route)}/${index}`}
+            style={[
+              styles.homePane,
+              index !== details.length - 1 && styles.hidden,
+            ]}
+          >
+            <DiscoveryScreen
+              route={route}
+              topInset={insets.top}
+              bottomInset={insets.bottom}
+              onBack={goBack}
+              onOpen={pushDetail}
+            />
+          </View>
+        ) : null,
+      )}
+      {detail && !isDiscoveryRoute(detail) && (
         <CatalogDetailScreen
-          key={`${detail.kind}/${detail.title}`}
+          key={browseRouteKey(detail)}
           route={detail}
           topInset={insets.top}
           bottomInset={insets.bottom}

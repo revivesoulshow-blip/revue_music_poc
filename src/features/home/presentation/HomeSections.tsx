@@ -60,7 +60,15 @@ export function FeaturedRelease({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({
+  title,
+  children,
+  onSeeAll,
+}: {
+  title: string;
+  children: ReactNode;
+  onSeeAll?: () => void;
+}) {
   return (
     <View style={styles.section}>
       <View style={styles.sectionHeading}>
@@ -70,11 +78,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
         >
           {title}
         </Text>
-        <View
-          accessible
+        <Pressable
           accessibilityRole="button"
           accessibilityLabel={`See all ${title.toLowerCase()}`}
-          accessibilityState={{ disabled: true }}
+          accessibilityState={{ disabled: !onSeeAll }}
+          disabled={!onSeeAll}
+          onPress={onSeeAll}
+          hitSlop={8}
           style={styles.seeAll}
         >
           <Text style={[type.callout, styles.seeAllLabel]}>See all</Text>
@@ -83,7 +93,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
             style={styles.chevron}
             accessible={false}
           />
-        </View>
+        </Pressable>
       </View>
       {children}
     </View>
@@ -95,14 +105,16 @@ export function CoverCarousel({
   items,
   playlist,
   onOpen,
+  onSeeAll,
 }: {
   title: string;
   items: Cover[];
   playlist?: boolean;
   onOpen?: (item: Cover) => void;
+  onSeeAll?: () => void;
 }) {
   return (
-    <Section title={title}>
+    <Section title={title} onSeeAll={onSeeAll}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -156,17 +168,21 @@ export function CoverCarousel({
   );
 }
 
-export function GenreGrid() {
+export function GenreGrid({
+  onSeeAll,
+  onOpen,
+}: {
+  onSeeAll: () => void;
+  onOpen: (title: string) => void;
+}) {
   return (
-    <Section title="Browse by Genre">
+    <Section title="Browse by Genre" onSeeAll={onSeeAll}>
       <View style={styles.genreGrid}>
         {genres.map(genre => (
-          <View
+          <Pressable
             key={genre.title}
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={genre.title}
-            accessibilityState={{ disabled: true }}
+            accessibilityRole="link"
+            onPress={() => onOpen(genre.title)}
             style={styles.genreTile}
           >
             <CoverBackdrop
@@ -177,16 +193,22 @@ export function GenreGrid() {
               ]}
             />
             <Text style={type.strong}>{genre.title}</Text>
-          </View>
+          </Pressable>
         ))}
       </View>
     </Section>
   );
 }
 
-export function PopularTracks({ premium }: { premium: boolean }) {
+export function PopularTracks({
+  premium,
+  onSeeAll,
+}: {
+  premium: boolean;
+  onSeeAll: () => void;
+}) {
   return (
-    <Section title="Popular Tracks">
+    <Section title="Popular Tracks" onSeeAll={onSeeAll}>
       <View style={styles.trackList}>
         {popularTracks.map(track => (
           <View key={track.title} style={styles.track}>
