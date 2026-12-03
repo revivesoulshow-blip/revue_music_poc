@@ -6,6 +6,7 @@ import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
 import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
 import { LaunchScreen } from './src/features/launch/presentation/LaunchScreen';
+import type { PlayerDesignPreview } from './src/features/player/presentation/PremiumPreview';
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
@@ -18,7 +19,12 @@ import {
 
 type Entry =
   | { screen: 'restoring' | 'auth' | 'prototype' }
-  | { screen: 'home'; member: AuthMember; membershipPreview?: MembershipState };
+  | {
+      screen: 'home';
+      member: AuthMember;
+      membershipPreview?: MembershipState;
+      playerPreview?: { mode: PlayerDesignPreview };
+    };
 
 function App() {
   const [entry, setEntry] = useState<Entry>({ screen: 'restoring' });
@@ -59,6 +65,19 @@ function App() {
           membershipPreview: 'premium',
         }),
       );
+      const openPlayerPreview = (mode: PlayerDesignPreview) =>
+        setEntry({
+          screen: 'home',
+          member: previewMember,
+          membershipPreview: 'standard',
+          playerPreview: { mode },
+        });
+      DevSettings.addMenuItem('Preview Premium track UI', () =>
+        openPlayerPreview('playing'),
+      );
+      DevSettings.addMenuItem('Preview ended sheet', () =>
+        openPlayerPreview('ended'),
+      );
       DevSettings.addMenuItem('Open playback prototype', () =>
         setEntry({ screen: 'prototype' }),
       );
@@ -90,6 +109,7 @@ function App() {
           <BrowseHomeScreen
             member={entry.member}
             membership={entry.membershipPreview ?? 'unknown'}
+            playerPreview={entry.playerPreview}
             onSignOut={signOut}
             onChangePassword={
               memberId

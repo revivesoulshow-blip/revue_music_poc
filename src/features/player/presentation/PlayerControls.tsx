@@ -55,6 +55,7 @@ export function IconButton({
 
 type TransportProps = {
   compact?: boolean;
+  previewState?: 'playing' | 'ended';
   shuffled: boolean;
   repeat: RepeatMode;
   onShuffle: () => void;
@@ -64,6 +65,7 @@ type TransportProps = {
 
 export function Transport({
   compact,
+  previewState,
   shuffled,
   repeat,
   onShuffle,
@@ -71,7 +73,9 @@ export function Transport({
   onError,
 }: TransportProps) {
   const { playing, bufferingDuringPlay } = useIsPlaying();
-  const requested = playing || bufferingDuringPlay;
+  const requested = previewState
+    ? previewState === 'playing'
+    : playing || bufferingDuringPlay;
   const playIcon = requested
     ? compact
       ? require('../assets/queue-pause.png')
@@ -95,7 +99,7 @@ export function Transport({
         height={compact ? 22 : 32}
         tint={shuffled ? colors.primary : colors.textMuted}
         selected={shuffled}
-        onPress={onShuffle}
+        onPress={previewState ? undefined : onShuffle}
       />
       <IconButton
         label="Previous track"
@@ -105,14 +109,18 @@ export function Transport({
             : require('../assets/previous.png')
         }
         width={compact ? 28 : 32}
-        onPress={run(() => skip('previous'))}
+        onPress={previewState ? undefined : run(() => skip('previous'))}
       />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={requested ? 'Pause' : 'Play'}
-        onPress={run(() =>
-          requested ? TrackPlayer.pause() : TrackPlayer.play(),
-        )}
+        disabled={!!previewState}
+        accessibilityState={{ disabled: !!previewState }}
+        onPress={
+          previewState
+            ? undefined
+            : run(() => (requested ? TrackPlayer.pause() : TrackPlayer.play()))
+        }
         style={[styles.play, compact && styles.compactPlay]}
       >
         <Image
@@ -129,7 +137,7 @@ export function Transport({
             : require('../assets/next.png')
         }
         width={compact ? 28 : 32}
-        onPress={run(() => skip('next'))}
+        onPress={previewState ? undefined : run(() => skip('next'))}
       />
       <View>
         <IconButton
@@ -149,7 +157,7 @@ export function Transport({
           height={compact ? 22 : 32}
           tint={repeat !== RepeatMode.Off ? colors.primary : undefined}
           selected={repeat !== RepeatMode.Off}
-          onPress={onRepeat}
+          onPress={previewState ? undefined : onRepeat}
         />
         {repeat === RepeatMode.Track && (
           <Text style={styles.repeatOne} pointerEvents="none">
@@ -164,11 +172,16 @@ export function Transport({
 export function PlayerProgress({
   compact,
   onError,
+  previewPosition,
 }: {
   compact?: boolean;
+  previewPosition?: number;
   onError: (message: string) => void;
 }) {
-  const { position, duration } = useProgress(250);
+  const progress = useProgress(250);
+  const preview = previewPosition !== undefined;
+  const position = previewPosition ?? progress.position;
+  const duration = preview ? 30 : progress.duration;
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number>();
   const ratio =
@@ -183,18 +196,20 @@ export function PlayerProgress({
     <View>
       <View
         accessible
-        accessibilityRole="adjustable"
+        accessibilityRole={preview ? 'text' : 'adjustable'}
         accessibilityLabel="Playback position"
         accessibilityValue={{ text: formatTime(scrub ?? position) }}
-        accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+        accessibilityActions={
+          preview ? undefined : [{ name: 'increment' }, { name: 'decrement' }]
+        }
         onAccessibilityAction={event => {
-          if (duration > 0)
+          if (!preview && duration > 0)
             seek(
               position +
                 (event.nativeEvent.actionName === 'increment' ? 10 : -10),
             );
         }}
-        onStartShouldSetResponder={() => duration > 0}
+        onStartShouldSetResponder={() => !preview && duration > 0}
         onResponderGrant={event =>
           setScrub(secondsAt(event.nativeEvent.locationX))
         }
@@ -228,7 +243,9 @@ export function PlayerProgress({
             {formatTime(scrub ?? position)}
           </Text>
           <Text style={playerType.caption}>
-            {duration > 0
+            {preview
+              ? formatTime(duration)
+              : duration > 0
               ? `-${formatTime(duration - (scrub ?? position))}`
               : '–:–'}
           </Text>

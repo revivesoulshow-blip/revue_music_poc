@@ -28,6 +28,7 @@ import { LibraryScreen } from '../../library/presentation/LibraryScreen';
 import type { AuthMember } from '../../auth/authGateway';
 import type { MembershipState, ProfilePage } from '../../profile/profileModel';
 import { ProfileScreen } from '../../profile/presentation/ProfileScreen';
+import type { PlayerDesignPreview } from '../../player/presentation/PremiumPreview';
 import { PlayerFlow } from '../../player/presentation/PlayerFlow';
 import { HomeError, HomeLoading } from '../../states/presentation/HomeStatus';
 import { StatusBanner } from '../../states/presentation/StatusBanner';
@@ -52,6 +53,7 @@ import { type } from './homeStyles';
 type Props = {
   member: AuthMember;
   membership: MembershipState;
+  playerPreview?: { mode: PlayerDesignPreview };
   onSignOut: () => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
 };
@@ -59,6 +61,7 @@ type Props = {
 export function BrowseHomeScreen({
   member,
   membership,
+  playerPreview,
   onSignOut,
   onChangePassword,
 }: Props) {
@@ -67,7 +70,12 @@ export function BrowseHomeScreen({
   const profileForm = profilePage === 'details' || profilePage === 'password';
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
-  const [playerOpen, setPlayerOpen] = useState(false);
+  const [playerMode, setPlayerMode] = useState<
+    'live' | PlayerDesignPreview | undefined
+  >(playerPreview?.mode);
+  useEffect(() => {
+    setPlayerMode(playerPreview?.mode);
+  }, [playerPreview]);
   const [tab, setTab] = useState<BrowseTab>('Home');
   const [details, setDetails] = useState<BrowseRoute[]>([]);
   const detail = details[details.length - 1];
@@ -313,10 +321,16 @@ export function BrowseHomeScreen({
               (tab !== 'Profile' || profilePage === 'overview')
             }
             onRetryPlayback={retryPlayback}
-            onOpenPlayer={() => setPlayerOpen(true)}
+            onOpenPlayer={() => setPlayerMode('live')}
           />
         )}
-      {playerOpen && <PlayerFlow onClose={() => setPlayerOpen(false)} />}
+      {playerMode && (
+        <PlayerFlow
+          key={playerMode}
+          designPreview={playerMode === 'live' ? undefined : playerMode}
+          onClose={() => setPlayerMode(undefined)}
+        />
+      )}
     </View>
   );
 }

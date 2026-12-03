@@ -14,12 +14,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalLibrary } from '../../library/LocalLibrary';
 import { sampleForUrl } from '../../library/libraryData';
 import TrackPlayer, {
+  RepeatMode,
   State,
   useActiveTrack,
   usePlaybackState,
 } from 'react-native-track-player';
 import { StatusBanner } from '../../states/presentation/StatusBanner';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { featuredRelease } from '../../../catalog/previewCatalog';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
 import { usePlayerQueue } from '../usePlayerQueue';
@@ -29,6 +31,11 @@ import {
   Transport,
   playerType,
 } from './PlayerControls';
+import {
+  PremiumPreviewBadge,
+  PreviewEndedSheet,
+  type PlayerDesignPreview,
+} from './PremiumPreview';
 import { QueueScreen } from './QueueScreen';
 import { TrackOptions } from './TrackOptions';
 
@@ -36,13 +43,30 @@ function showError(message: string) {
   Alert.alert('Playback unavailable', message);
 }
 
-export function PlayerFlow({ onClose }: { onClose: () => void }) {
+export function PlayerFlow({
+  onClose,
+  designPreview,
+}: {
+  onClose: () => void;
+  designPreview?: PlayerDesignPreview;
+}) {
   const { top, bottom } = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
   const [page, setPage] = useState<'player' | 'queue' | 'options'>('player');
   const [notice, setNotice] = useState<string>();
   const track = useActiveTrack();
   const playback = usePlaybackState();
+  const [previewDismissed, setPreviewDismissed] = useState(false);
+  const showEnded = designPreview === 'ended' && !previewDismissed;
+  const contentHidden = page === 'options' || showEnded;
+  const displayTitle = designPreview ? featuredRelease.title : track?.title;
+  const displayArtist = designPreview
+    ? featuredRelease.subtitle
+    : track?.artist;
+  const displayAlbum = designPreview ? featuredRelease.title : track?.album;
+  const displayArtwork = designPreview
+    ? Image.resolveAssetSource(featuredRelease.artwork)?.uri
+    : track?.artwork;
   const [retrying, setRetrying] = useState(false);
 
   async function retryTrack() {
@@ -71,7 +95,8 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
   };
 
   const goBack = () => {
-    if (page === 'player') onClose();
+    if (showEnded) setPreviewDismissed(true);
+    else if (page === 'player') onClose();
     else navigate('player');
   };
 
@@ -128,7 +153,7 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
       visible
     >
       <View style={[styles.screen, { paddingTop: top }]}>
-        <PlayerBackdrop artwork={track?.artwork} />
+        <PlayerBackdrop artwork={displayArtwork} />
         {page === 'queue' ? (
           <>
             <QueueScreen
@@ -148,9 +173,9 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
         ) : (
           <View
             style={styles.contentScreen}
-            accessibilityElementsHidden={page === 'options'}
+            accessibilityElementsHidden={contentHidden}
             importantForAccessibility={
-              page === 'options' ? 'no-hide-descendants' : 'auto'
+              contentHidden ? 'no-hide-descendants' : 'auto'
             }
           >
             <View style={styles.topBar}>
@@ -162,14 +187,14 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
               />
               <View style={styles.context}>
                 <Text style={playerType.overline}>
-                  {track?.album ? 'PLAYING FROM ALBUM' : 'NOW PLAYING'}
+                  {displayAlbum ? 'PLAYING FROM ALBUM' : 'NOW PLAYING'}
                 </Text>
-                {track?.album ? (
+                {displayAlbum ? (
                   <Text
                     numberOfLines={1}
                     style={[playerType.callout, styles.white]}
                   >
-                    {track.album}
+                    {displayAlbum}
                   </Text>
                 ) : null}
               </View>
@@ -177,7 +202,11 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
                 label="Track options"
                 artwork={require('../assets/more.png')}
                 width={22}
-                onPress={track ? () => navigate('options') : undefined}
+                onPress={
+                  track && !designPreview
+                    ? () => navigate('options')
+                    : undefined
+                }
               />
             </View>
             <ScrollView
@@ -186,8 +215,8 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
             >
               <View style={styles.artwork}>
                 <Artwork
-                  key={String(track?.id)}
-                  uri={track?.artwork}
+                  key={displayArtwork}
+                  uri={displayArtwork}
                   size={artworkSize}
                   radius={radius.xl}
                 />
@@ -195,47 +224,66 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
               <View style={styles.titleRow}>
                 <View style={styles.titleText}>
                   <Text accessibilityRole="header" style={playerType.heading}>
-                    {track?.title ?? 'Nothing playing'}
+                    {displayTitle ?? 'Nothing playing'}
                   </Text>
-                  {track?.artist ? (
+                  {displayArtist ? (
                     <Text style={[playerType.text, styles.artist]}>
-                      {track.artist}
+                      {displayArtist}
                     </Text>
                   ) : null}
+                  {!!designPreview && <PremiumPreviewBadge />}
                 </View>
                 <IconButton
                   label={
-                    favorite ? 'Remove from Favorites' : 'Add to Favorites'
+                    favorite || designPreview
+                      ? 'Remove from Favorites'
+                      : 'Add to Favorites'
                   }
                   artwork={
-                    favorite
+                    favorite || designPreview
                       ? require('../../catalogDetails/assets/heart-solid.png')
                       : require('../assets/heart.png')
                   }
                   width={24}
-                  selected={favorite}
-                  onPress={onFavorite}
+                  selected={favorite || !!designPreview}
+                  onPress={designPreview ? undefined : onFavorite}
                 />
               </View>
-              <PlayerProgress onError={showError} />
+              <PlayerProgress
+                onError={showError}
+                previewPosition={
+                  designPreview === 'playing'
+                    ? 18
+                    : designPreview === 'ended'
+                    ? 30
+                    : undefined
+                }
+              />
               <View style={styles.playerTransport}>
-                <Transport {...transport} />
+                <Transport
+                  {...transport}
+                  previewState={designPreview}
+                  shuffled={!!designPreview || transport.shuffled}
+                  repeat={designPreview ? RepeatMode.Off : transport.repeat}
+                />
               </View>
             </ScrollView>
-            {page === 'player' && playback.state === State.Error && (
-              <StatusBanner
-                icon={require('../../states/assets/alert.png')}
-                title={
-                  track?.title
-                    ? `Couldn’t play “${track.title}”`
-                    : 'Couldn’t start playback'
-                }
-                message="Try this track again or skip to the next song."
-                busy={retrying}
-                onRetry={retryTrack}
-                style={styles.playbackError}
-              />
-            )}
+            {page === 'player' &&
+              !designPreview &&
+              playback.state === State.Error && (
+                <StatusBanner
+                  icon={require('../../states/assets/alert.png')}
+                  title={
+                    track?.title
+                      ? `Couldn’t play “${track.title}”`
+                      : 'Couldn’t start playback'
+                  }
+                  message="Try this track again or skip to the next song."
+                  busy={retrying}
+                  onRetry={retryTrack}
+                  style={styles.playbackError}
+                />
+              )}
             {notice && (
               <PressableNotice
                 text={notice}
@@ -264,16 +312,23 @@ export function PlayerFlow({ onClose }: { onClose: () => void }) {
                 label="Share"
                 artwork={require('../assets/share.png')}
                 width={22}
-                onPress={track ? shareTrack : undefined}
+                onPress={track && !designPreview ? shareTrack : undefined}
               />
               <IconButton
                 label="Open queue"
                 artwork={require('../assets/queue.png')}
                 width={22}
-                onPress={() => navigate('queue')}
+                onPress={designPreview ? undefined : () => navigate('queue')}
               />
             </View>
           </View>
+        )}
+        {showEnded && (
+          <PreviewEndedSheet
+            track={featuredRelease}
+            bottomInset={bottom}
+            onClose={() => setPreviewDismissed(true)}
+          />
         )}
         {page === 'options' && track && (
           <TrackOptions
