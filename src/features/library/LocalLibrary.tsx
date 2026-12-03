@@ -21,9 +21,11 @@ type Collection = 'songs' | 'artists' | 'albums' | 'saved';
 
 type LibraryContextValue = {
   data: LocalLibrary;
+  ready: boolean;
   toggle: (collection: Collection, id: string) => void;
   createPlaylist: (title: string) => string;
   addSongs: (playlistId: string, songIds: string[]) => void;
+  addSongsToPlaylists: (playlistIds: string[], songIds: string[]) => void;
   record: (id: string) => void;
 };
 
@@ -112,8 +114,21 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
     [update],
   );
 
+  function addSongsToPlaylists(playlistIds: string[], songIds: string[]) {
+    const targets = new Set(playlistIds);
+    update(previous => ({
+      ...previous,
+      playlists: previous.playlists.map(playlist =>
+        targets.has(playlist.id)
+          ? addPlaylistSongs(playlist, songIds)
+          : playlist,
+      ),
+    }));
+  }
+
   const value: LibraryContextValue = {
     data,
+    ready,
     record,
     toggle(collection, id) {
       update(previous => ({
@@ -132,13 +147,9 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
       return id;
     },
     addSongs(playlistId, songIds) {
-      update(previous => ({
-        ...previous,
-        playlists: previous.playlists.map(item =>
-          item.id === playlistId ? addPlaylistSongs(item, songIds) : item,
-        ),
-      }));
+      addSongsToPlaylists([playlistId], songIds);
     },
+    addSongsToPlaylists,
   };
 
   return (

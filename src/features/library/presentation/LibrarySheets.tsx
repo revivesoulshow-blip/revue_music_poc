@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
@@ -22,14 +22,28 @@ export function NewPlaylistSheet({
   onClose,
   onCreate,
 }: SheetProps & { onCreate: (title: string) => void }) {
+  return (
+    <Sheet inset={inset} onClose={onClose}>
+      <NewPlaylistForm onClose={onClose} onCreate={onCreate} />
+    </Sheet>
+  );
+}
+
+export function NewPlaylistForm({
+  onClose,
+  onCreate,
+}: Omit<SheetProps, 'inset'> & { onCreate: (title: string) => void }) {
   const [title, setTitle] = useState('');
+  const creating = useRef(false);
   const submitted = title.trim();
   const create = (value: string) => {
     const name = value.trim();
-    if (name) onCreate(name);
+    if (!name || creating.current) return;
+    creating.current = true;
+    onCreate(name);
   };
   return (
-    <Sheet inset={inset} onClose={onClose}>
+    <>
       <Text
         accessibilityRole="header"
         style={[libraryType.heading, styles.center]}
@@ -68,7 +82,7 @@ export function NewPlaylistSheet({
       <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8}>
         <Text style={[libraryType.headline, styles.cancel]}>Cancel</Text>
       </Pressable>
-    </Sheet>
+    </>
   );
 }
 
