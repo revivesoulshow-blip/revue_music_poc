@@ -6,7 +6,8 @@ export type AuthMember = {
 };
 export type SignInResult =
   | { status: 'signed-in'; member: AuthMember }
-  | { status: 'invalid-credentials' };
+  | { status: 'invalid-credentials' }
+  | { status: 'request-error'; message: string };
 
 export interface AuthGateway {
   restoreSession(): Promise<AuthMember | null>;

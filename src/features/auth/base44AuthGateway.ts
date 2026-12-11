@@ -1,4 +1,5 @@
 import {
+  Base44SignInError,
   InvalidBase44Credentials,
   restoreBase44Session,
   signInBase44,
@@ -26,6 +27,8 @@ export const base44AuthGateway: AuthGateway = {
     } catch (error) {
       if (error instanceof InvalidBase44Credentials)
         return { status: 'invalid-credentials' };
+      if (error instanceof Base44SignInError)
+        return { status: 'request-error', message: error.message };
       throw error;
     }
   },

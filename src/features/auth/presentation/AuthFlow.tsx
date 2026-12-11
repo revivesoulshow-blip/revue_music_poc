@@ -89,6 +89,8 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
       if (result.status === 'invalid-credentials') {
         setPassword('');
         setPasswordError('Incorrect email or password. Please try again.');
+      } else if (result.status === 'request-error') {
+        setRequestError(result.message);
       } else {
         onSignedIn(result.member);
       }

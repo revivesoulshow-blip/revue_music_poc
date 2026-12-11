@@ -62,18 +62,39 @@ export class InvalidBase44Credentials extends Error {
   }
 }
 
+export class Base44SignInError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'Base44SignInError';
+  }
+}
+
 export async function signInBase44(email: string, password: string): Promise<Base44User> {
-  const res = await fetch(api('/auth/login'), {
-    method: 'POST',
-    headers: headers(true),
-    body: JSON.stringify({ email, password }),
-  });
+  let res: Response;
+  try {
+    res = await fetch(api('/auth/login'), {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ email, password }),
+    });
+  } catch {
+    throw new Base44SignInError('Could not connect to the sign-in service. Check your connection and try again.');
+  }
+
   if (!res.ok) {
     const msg = await errorText(res);
     if (/turnstile|captcha/i.test(msg)) {
-      throw new Error('Base44 asks for a captcha on this login. Ask RSM to allow app logins, or test with a token.');
+      throw new Base44SignInError('This sign-in requires a security check. Sign in on the website or contact support.');
     }
-    if (res.status === 401) throw new InvalidBase44Credentials();
+    if (res.status === 429) {
+      throw new Base44SignInError('Too many sign-in attempts. Wait a moment and try again.');
+    }
+    if (
+      res.status === 401 ||
+      (res.status === 400 && /^(invalid|incorrect) email or password[.!]?$/i.test(msg.trim()))
+    ) {
+      throw new InvalidBase44Credentials();
+    }
     throw new Error(`Login failed: ${msg}`);
   }
   const { access_token, user } = (await res.json()) as { access_token?: string; user?: Base44User };
