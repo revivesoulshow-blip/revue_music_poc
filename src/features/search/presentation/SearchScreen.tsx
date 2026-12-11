@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/Toast';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import {
   BackHandler,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import { colors, radius } from '../../../theme';
 import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
+import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import {
   browseGenres,
@@ -48,12 +50,14 @@ export function SearchScreen({
   onBrowseGenres,
   onOpenGenre,
 }: Props) {
+  const toast = useToast();
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [query, setQuery] = useState('');
   const [focused, setFocused] = useState(false);
   const [filter, setFilter] = useState<SearchFilter>('All');
   const [locked, setLocked] = useState<SearchItem>();
+  const [trackOptions, setTrackOptions] = useState<SearchItem>();
   const { recent, remember, clear } = useRecentSearches();
   const active = focused || query.length > 0;
   const term = query.trim();
@@ -97,8 +101,24 @@ export function SearchScreen({
     return () => back.remove();
   }, [query, focused, foreground, onBack]);
 
+  function deferResult(item: SearchItem) {
+    Keyboard.dismiss();
+    input.current?.blur();
+    remember(item.title);
+    toast.defer(
+      item.kind === 'Playlists' ? 'Featured playlists' : 'Catalogue playback',
+    );
+  }
+
   function openResult(item: SearchItem) {
-    if (item.kind !== 'Albums' && item.kind !== 'Artists') return;
+    if (item.premium && !premium) {
+      openPremium(item);
+      return;
+    }
+    if (item.kind !== 'Albums' && item.kind !== 'Artists') {
+      deferResult(item);
+      return;
+    }
     Keyboard.dismiss();
     input.current?.blur();
     remember(item.title);
@@ -253,6 +273,16 @@ export function SearchScreen({
                 onFilter={setFilter}
                 onPremium={openPremium}
                 onOpen={openResult}
+                onTrackOptions={item => {
+                  input.current?.blur();
+                  Keyboard.dismiss();
+                  setTrackOptions(item);
+                }}
+                onPlay={item =>
+                  item.premium && !premium
+                    ? openPremium(item)
+                    : deferResult(item)
+                }
               />
             ) : (
               <View style={styles.empty}>
@@ -280,7 +310,11 @@ export function SearchScreen({
                     <Chip
                       key={genre}
                       title={genre}
-                      onPress={() => choose(genre)}
+                      onPress={() => {
+                        input.current?.blur();
+                        Keyboard.dismiss();
+                        onOpenGenre(genre);
+                      }}
                     />
                   ))}
                 </View>
@@ -289,6 +323,12 @@ export function SearchScreen({
           </>
         )}
       </ScrollView>
+      {trackOptions && (
+        <CatalogTrackOptions
+          track={trackOptions}
+          onClose={() => setTrackOptions(undefined)}
+        />
+      )}
       {locked && (
         <PremiumSheet
           item={locked}
@@ -399,6 +439,8 @@ function SearchResults({
   onFilter,
   onPremium,
   onOpen,
+  onPlay,
+  onTrackOptions,
 }: {
   items: SearchItem[];
   term: string;
@@ -407,6 +449,8 @@ function SearchResults({
   onFilter: (filter: SearchFilter) => void;
   onPremium: (item: SearchItem) => void;
   onOpen: (item: SearchItem) => void;
+  onPlay: (item: SearchItem) => void;
+  onTrackOptions: (item: SearchItem) => void;
 }) {
   const top =
     filter === 'All'
@@ -425,8 +469,11 @@ function SearchResults({
             />
             <Pressable
               style={styles.rowContent}
-              disabled={top.kind !== 'Albums' && top.kind !== 'Artists'}
-              accessibilityRole="link"
+              accessibilityRole={
+                top.kind === 'Albums' || top.kind === 'Artists'
+                  ? 'link'
+                  : 'button'
+              }
               accessibilityLabel={`Open ${top.title}`}
               onPress={() => onOpen(top)}
             >
@@ -441,9 +488,7 @@ function SearchResults({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Play ${top.title}`}
-                accessibilityState={{ disabled: !top.premium || premium }}
-                disabled={!top.premium || premium}
-                onPress={() => onPremium(top)}
+                onPress={() => onPlay(top)}
                 style={styles.topPlay}
               >
                 <Image
@@ -509,8 +554,11 @@ function SearchResults({
                   key={resultKey(item)}
                   item={item}
                   query={term}
-                  onDetail={
-                    item.kind === 'Albums' ? () => onOpen(item) : undefined
+                  onOpen={() => onOpen(item)}
+                  onTrackOptions={
+                    item.kind === 'Songs'
+                      ? () => onTrackOptions(item)
+                      : undefined
                   }
                   onPremium={
                     !premium && item.premium ? () => onPremium(item) : undefined
@@ -529,59 +577,69 @@ function ResultRow({
   item,
   query,
   onPremium,
-  onDetail,
+  onOpen,
+  onTrackOptions,
 }: {
   item: SearchItem;
   query: string;
   onPremium?: () => void;
-  onDetail?: () => void;
+  onOpen: () => void;
+  onTrackOptions?: () => void;
 }) {
   const start = item.title.toLowerCase().indexOf(query.toLowerCase());
   const end = start + query.length;
   return (
-    <Pressable
-      style={styles.resultRow}
-      onPress={onPremium ?? onDetail}
-      disabled={!onPremium && !onDetail}
-      accessibilityRole={onDetail ? 'link' : onPremium ? 'button' : undefined}
-    >
-      <Image source={item.artwork} style={styles.rowArt} accessible={false} />
-      <View style={styles.rowContent}>
-        <Text numberOfLines={1} style={styles.strong}>
-          {start < 0 ? (
-            item.title
-          ) : (
-            <>
-              {item.title.slice(0, start)}
-              <Text style={styles.amber}>{item.title.slice(start, end)}</Text>
-              {item.title.slice(end)}
-            </>
-          )}
-        </Text>
-        <Text numberOfLines={1} style={styles.caption}>
-          {describe(item)}
-        </Text>
-      </View>
-      {onPremium && (
-        <View style={styles.premiumBadge}>
-          <Image
-            source={require('../../home/assets/lock.png')}
-            style={styles.smallLock}
-            accessible={false}
-          />
-          <Text style={[styles.overline, styles.amber]}>PREMIUM</Text>
+    <View style={styles.resultRow}>
+      <Pressable
+        style={styles.resultAction}
+        onPress={onPremium ?? onOpen}
+        accessibilityRole={
+          item.kind === 'Albums' && !onPremium ? 'link' : 'button'
+        }
+      >
+        <Image source={item.artwork} style={styles.rowArt} accessible={false} />
+        <View style={styles.rowContent}>
+          <Text numberOfLines={1} style={styles.strong}>
+            {start < 0 ? (
+              item.title
+            ) : (
+              <>
+                {item.title.slice(0, start)}
+                <Text style={styles.amber}>{item.title.slice(start, end)}</Text>
+                {item.title.slice(end)}
+              </>
+            )}
+          </Text>
+          <Text numberOfLines={1} style={styles.caption}>
+            {describe(item)}
+          </Text>
         </View>
-      )}
-      {item.kind === 'Songs' && (
-        <View style={styles.more}>
+        {onPremium && (
+          <View style={styles.premiumBadge}>
+            <Image
+              source={require('../../home/assets/lock.png')}
+              style={styles.smallLock}
+              accessible={false}
+            />
+            <Text style={[styles.overline, styles.amber]}>PREMIUM</Text>
+          </View>
+        )}
+      </Pressable>
+      {onTrackOptions && (
+        <Pressable
+          style={styles.more}
+          accessibilityRole="button"
+          accessibilityLabel={`Options for ${item.title}`}
+          onPress={onTrackOptions}
+        >
           <Image
             source={require('../../home/assets/more-row.png')}
             style={styles.fieldIcon}
             accessible={false}
           />
-        </View>
+        </Pressable>
       )}
-    </Pressable>
+    </View>
   );
 }
 
@@ -824,6 +882,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     backgroundColor: colors.primary,
+  },
+  resultAction: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
   },
   resultRow: {
     flexDirection: 'row',
