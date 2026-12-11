@@ -33,7 +33,7 @@ export function Base44Screen({ visible, onClose, onQueueChanged }: Props) {
 
   useEffect(() => {
     restoreBase44Session()
-      .then(setUser)
+      .then(session => setUser(session?.user ?? null), () => setUser(null))
       .finally(() => setChecking(false));
   }, []);
 

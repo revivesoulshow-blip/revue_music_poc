@@ -1,0 +1,58 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Keychain from 'react-native-keychain';
+
+// The member's Base44 access token lives in the iOS Keychain / Android
+// Keystore, never in AsyncStorage. A small profile snapshot is stored with it
+// so the app can open offline with the right name and membership.
+const SERVICE = 'com.revivesoulmusic.base44-session';
+const ACCOUNT = 'base44';
+// Builds 1–6 kept the token here in plain AsyncStorage.
+const LEGACY_TOKEN_KEY = 'rsm.base44Token.v1';
+
+export type MemberSnapshot = {
+  id: string;
+  email?: string;
+  full_name?: string;
+  is_premium?: boolean;
+};
+
+export type StoredSession = { token: string; member?: MemberSnapshot };
+
+const options = {
+  service: SERVICE,
+  // Readable while the phone is locked after the first unlock, so background
+  // playback can still request audio links. Never synced to other devices.
+  accessible: Keychain.ACCESSIBLE.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY,
+};
+
+export async function saveSession(session: StoredSession) {
+  await Keychain.setGenericPassword(ACCOUNT, JSON.stringify(session), options);
+}
+
+export async function clearSession() {
+  await Promise.all([
+    Keychain.resetGenericPassword({ service: SERVICE }).catch(() => false),
+    AsyncStorage.removeItem(LEGACY_TOKEN_KEY).catch(() => {}),
+  ]);
+}
+
+export async function loadSession(): Promise<StoredSession | null> {
+  const saved = await Keychain.getGenericPassword({ service: SERVICE }).catch(
+    () => false as const,
+  );
+  if (saved) {
+    try {
+      const session = JSON.parse(saved.password) as StoredSession;
+      if (typeof session.token === 'string' && session.token) return session;
+    } catch {}
+    await clearSession();
+    return null;
+  }
+
+  // Move a token left by an earlier build into the Keychain, then delete it.
+  const legacy = await AsyncStorage.getItem(LEGACY_TOKEN_KEY).catch(() => null);
+  if (!legacy) return null;
+  await saveSession({ token: legacy });
+  await AsyncStorage.removeItem(LEGACY_TOKEN_KEY).catch(() => {});
+  return { token: legacy };
+}

@@ -3,12 +3,15 @@ import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import type { AuthGateway } from '../src/features/auth/authGateway';
 import { base44AuthGateway } from '../src/features/auth/base44AuthGateway';
-import { AuthFlow } from '../src/features/auth/presentation/AuthFlow';
+import {
+  AuthFlow,
+  UNVERIFIED_EMAIL_MESSAGE,
+} from '../src/features/auth/presentation/AuthFlow';
 import {
   AuthButton,
   AuthField,
 } from '../src/features/auth/presentation/AuthControls';
-import { InboxPreview } from '../src/features/auth/presentation/RecoveryScreens';
+import { ResetSentScreen } from '../src/features/auth/presentation/RecoveryScreens';
 
 import { SignInScreen } from '../src/features/auth/presentation/SignInScreen';
 import { WelcomeScreen } from '../src/features/auth/presentation/WelcomeScreen';
@@ -24,10 +27,17 @@ jest.mock('../src/features/auth/presentation/WelcomeScreen', () => ({
 describe('AuthFlow', () => {
   let app: ReactTestRenderer;
 
+  const gatewayWith = (overrides: Partial<AuthGateway>): AuthGateway => ({
+    signIn: jest.fn(),
+    restoreSession: jest.fn(),
+    requestPasswordReset: jest.fn().mockResolvedValue({ status: 'sent' }),
+    ...overrides,
+  });
+
   async function render(
     gateway: AuthGateway,
     onSignedIn = jest.fn(),
-    previewRecovery = true,
+    notice?: string,
   ) {
     await act(async () => {
       app = create(
@@ -38,7 +48,7 @@ describe('AuthFlow', () => {
             <AuthFlow
               gateway={gateway}
               onSignedIn={onSignedIn}
-              previewRecovery={previewRecovery}
+              notice={notice}
             />
             <Toast bottom={48} />
           </ToastProvider>
@@ -69,7 +79,7 @@ describe('AuthFlow', () => {
       .fn()
       .mockResolvedValue({ status: 'invalid-credentials' });
     const onSignedIn = jest.fn();
-    await render({ signIn, restoreSession: jest.fn() }, onSignedIn);
+    await render(gatewayWith({ signIn }), onSignedIn);
     act(() => {
       field('email').props.onChangeText(' listener@example.com ');
       field('password').props.onChangeText('test password');
@@ -159,13 +169,12 @@ describe('AuthFlow', () => {
   it('passes the member to the app on successful sign-in', async () => {
     const onSignedIn = jest.fn();
     await render(
-      {
+      gatewayWith({
         signIn: jest.fn().mockResolvedValue({
           status: 'signed-in',
           member: { firstName: 'Grace' },
         }),
-        restoreSession: jest.fn(),
-      },
+      }),
       onSignedIn,
     );
     act(() => {
@@ -178,31 +187,80 @@ describe('AuthFlow', () => {
     expect(onSignedIn).toHaveBeenCalledWith({ firstName: 'Grace' });
   });
 
-  it('explains deferred password reset from the release sign-in form', async () => {
-    await render(
-      { signIn: jest.fn(), restoreSession: jest.fn() },
-      jest.fn(),
-      false,
+  it('routes an unverified email to the website instead of a password error', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({ message: 'Please verify your email before logging in.' }),
+        { status: 400 },
+      ),
     );
-    act(() => app.root.findByType(SignInScreen).props.onForgot());
-    expect(app.root.findByType(SignInScreen)).toBeDefined();
-    expect(JSON.stringify(app.toJSON())).toContain(
-      'Password reset will be available in Milestone 4.',
-    );
+    try {
+      await render(base44AuthGateway);
+      act(() => {
+        field('email').props.onChangeText('listener@example.com');
+        field('password').props.onChangeText('test password');
+      });
+      await act(async () => button('Sign in').props.onPress());
+
+      expect(app.root.findByType(SignInScreen).props.requestError).toBe(
+        UNVERIFIED_EMAIL_MESSAGE,
+      );
+      expect(field('password').props.error).toBeUndefined();
+    } finally {
+      fetch.mockRestore();
+    }
   });
 
-  it('carries the email into the reset and inbox previews', async () => {
+  it('sends a real reset request and carries the email to the sent screen', async () => {
     const signIn = jest.fn();
-    await render({ signIn, restoreSession: jest.fn() });
-    act(() => field('email').props.onChangeText('listener@example.com'));
+    const requestPasswordReset = jest
+      .fn()
+      .mockResolvedValue({ status: 'sent' });
+    await render(gatewayWith({ signIn, requestPasswordReset }));
+    act(() => field('email').props.onChangeText(' listener@example.com '));
     act(() => app.root.findByType(SignInScreen).props.onForgot());
 
-    expect(field('email').props.value).toBe('listener@example.com');
-    act(() => button('Send reset link').props.onPress());
+    expect(field('email').props.value).toBe(' listener@example.com ');
+    await act(async () => button('Send reset link').props.onPress());
 
-    expect(app.root.findByType(InboxPreview).props.email).toBe(
+    expect(requestPasswordReset).toHaveBeenCalledWith('listener@example.com');
+    expect(app.root.findByType(ResetSentScreen).props.email).toBe(
       'listener@example.com',
     );
     expect(signIn).not.toHaveBeenCalled();
+
+    await act(async () => app.root.findByType(ResetSentScreen).props.onResend());
+    expect(requestPasswordReset).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(app.toJSON())).toContain('Reset link sent again.');
+  });
+
+  it('stays on the reset form and explains a failed reset request', async () => {
+    await render(
+      gatewayWith({
+        requestPasswordReset: jest.fn().mockResolvedValue({
+          status: 'request-error',
+          message: 'Too many requests. Wait a moment and try again.',
+        }),
+      }),
+    );
+    act(() => field('email').props.onChangeText('listener@example.com'));
+    act(() => app.root.findByType(SignInScreen).props.onForgot());
+    await act(async () => button('Send reset link').props.onPress());
+
+    expect(app.root.findAllByType(ResetSentScreen)).toHaveLength(0);
+    expect(JSON.stringify(app.toJSON())).toContain(
+      'Too many requests. Wait a moment and try again.',
+    );
+  });
+
+  it('shows the notice it opens with, such as an ended session', async () => {
+    await render(
+      gatewayWith({}),
+      jest.fn(),
+      'Your session has ended. Sign in again to continue.',
+    );
+    expect(JSON.stringify(app.toJSON())).toContain(
+      'Your session has ended. Sign in again to continue.',
+    );
   });
 });

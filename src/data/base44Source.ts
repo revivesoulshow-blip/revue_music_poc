@@ -1,30 +1,29 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { BASE44 } from '../config';
+import {
+  clearSession,
+  loadSession,
+  saveSession,
+  type MemberSnapshot,
+} from './sessionStore';
 import type { RsmTrack, TrackSource } from './types';
 
-// Entity names confirmed from the RSM web app's own requests:
-// Track, Album, Genre, Playlist, ListeningHistory, Like, User.
-// Track field names are NOT confirmed yet (the copy app has no Track records),
-// so toRsmTrack() accepts the likely candidates. Fix it once we see a real record.
-//
-// Endpoints match the public @base44/sdk (0.8.57): POST /apps/{id}/auth/login,
-// GET /apps/{id}/entities/User/me, GET /apps/{id}/entities/{Entity}.
+// A small REST client for the Base44 platform. It calls the same endpoints as
+// the official @base44/sdk (checked against 0.8.65) without the SDK's browser,
+// socket and analytics code, which React Native does not need:
+//   auth:      POST /apps/{id}/auth/login, /auth/reset-password-request,
+//              /auth/change-password; GET /apps/{id}/entities/User/me
+//   functions: POST /apps/{id}/functions/{name}
 
 type Base44Record = Record<string, unknown>;
 
-export type Base44User = {
-  id: string;
-  email?: string;
-  full_name?: string;
+export type Base44User = MemberSnapshot & {
   role?: string;
   _app_role?: string;
   [key: string]: unknown;
 };
 
-// Prototype only: the token sits in AsyncStorage. Production (Milestone 4)
-// moves it to the Keychain / Android Keystore.
-const TOKEN_KEY = 'rsm.base44Token.v1';
 let authToken: string | null = null;
+let cachedMember: MemberSnapshot | undefined;
 
 const api = (path: string) => `${BASE44.apiBase}/${BASE44.appId}${path}`;
 
@@ -43,15 +42,106 @@ async function errorText(res: Response) {
   }
 }
 
-export async function restoreBase44Session(): Promise<Base44User | null> {
-  authToken = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
-  if (!authToken) return null;
+export class Base44HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = 'Base44HttpError';
+  }
+}
+
+export class Base44NetworkError extends Error {
+  constructor() {
+    super('Could not reach Revive Soul Music. Check your connection and try again.');
+    this.name = 'Base44NetworkError';
+  }
+}
+
+// --- Session expiry ---------------------------------------------------------
+// Any signed-in request that answers 401 ends the session: the token is
+// cleared and the app returns to sign-in. Requests are never retried with the
+// same token (handoff 01, section 2).
+
+type ExpiryListener = () => void;
+const expiryListeners = new Set<ExpiryListener>();
+
+export function onSessionExpired(listener: ExpiryListener) {
+  expiryListeners.add(listener);
+  return () => {
+    expiryListeners.delete(listener);
+  };
+}
+
+async function expireSession() {
+  if (!authToken) return;
+  await signOutBase44();
+  expiryListeners.forEach(listener => listener());
+}
+
+async function send(path: string, init: RequestInit = {}) {
   try {
-    return await fetchMe();
+    return await fetch(api(path), init);
   } catch {
-    authToken = null;
-    await signOutBase44().catch(() => {});
-    return null;
+    throw new Base44NetworkError();
+  }
+}
+
+// A signed-in request. A 401 ends the session.
+async function authorized(path: string, init: RequestInit = {}) {
+  const res = await send(path, {
+    ...init,
+    headers: { ...headers(init.body !== undefined), ...init.headers },
+  });
+  if (res.status === 401) {
+    await expireSession();
+    throw new Base44HttpError(401, 'Your session has ended. Sign in again.');
+  }
+  return res;
+}
+
+// Calls a Base44 backend function, for example getSignedAudioUrl.
+export async function invokeBase44Function<T>(name: string, data: object = {}) {
+  const res = await authorized(`/functions/${name}`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  return (await res.json()) as T;
+}
+
+// --- Sign-in ----------------------------------------------------------------
+
+const snapshot = (user: Base44User): MemberSnapshot => ({
+  id: String(user.id),
+  email: typeof user.email === 'string' ? user.email : undefined,
+  full_name: typeof user.full_name === 'string' ? user.full_name : undefined,
+  // Only a strict true is Premium (handoff 02, section 1).
+  is_premium: user.is_premium === true,
+});
+
+async function remember(user: Base44User) {
+  cachedMember = snapshot(user);
+  if (authToken) await saveSession({ token: authToken, member: cachedMember });
+}
+
+export type RestoredSession = { user: Base44User; offline: boolean };
+
+// Restores the saved session at launch and re-reads the member from the
+// server. Offline, the last known profile is used so the member stays signed
+// in; only a 401 signs them out.
+export async function restoreBase44Session(): Promise<RestoredSession | null> {
+  const saved = await loadSession().catch(() => null);
+  if (!saved) return null;
+  authToken = saved.token;
+  cachedMember = saved.member;
+  try {
+    return { user: await fetchMe(), offline: false };
+  } catch (error) {
+    // A 401 has already cleared the session.
+    if (!authToken) return null;
+    if (cachedMember) return { user: cachedMember, offline: true };
+    // A token saved by an older build has no profile to fall back on. Keep it
+    // and let the caller show sign-in; signing in again replaces it.
+    throw error;
   }
 }
 
@@ -59,6 +149,13 @@ export class InvalidBase44Credentials extends Error {
   constructor() {
     super('Wrong email or password.');
     this.name = 'InvalidBase44Credentials';
+  }
+}
+
+export class UnverifiedBase44Email extends Error {
+  constructor() {
+    super('Email not verified.');
+    this.name = 'UnverifiedBase44Email';
   }
 }
 
@@ -72,7 +169,7 @@ export class Base44SignInError extends Error {
 export async function signInBase44(email: string, password: string): Promise<Base44User> {
   let res: Response;
   try {
-    res = await fetch(api('/auth/login'), {
+    res = await send('/auth/login', {
       method: 'POST',
       headers: headers(true),
       body: JSON.stringify({ email, password }),
@@ -83,6 +180,7 @@ export async function signInBase44(email: string, password: string): Promise<Bas
 
   if (!res.ok) {
     const msg = await errorText(res);
+    if (/verify your email/i.test(msg)) throw new UnverifiedBase44Email();
     if (/turnstile|captcha/i.test(msg)) {
       throw new Base44SignInError('This sign-in requires a security check. Sign in on the website or contact support.');
     }
@@ -100,18 +198,49 @@ export async function signInBase44(email: string, password: string): Promise<Bas
   const { access_token, user } = (await res.json()) as { access_token?: string; user?: Base44User };
   if (!access_token) throw new Error('Login response had no access token.');
   authToken = access_token;
-  await AsyncStorage.setItem(TOKEN_KEY, access_token);
-  return user ?? (await fetchMe());
+  const member = user ?? (await fetchMe());
+  await remember(member);
+  return member;
 }
 
 export async function signOutBase44() {
-  await AsyncStorage.removeItem(TOKEN_KEY);
   authToken = null;
+  cachedMember = undefined;
+  await clearSession();
+}
+
+export class Base44RequestError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'Base44RequestError';
+  }
+}
+
+// Sends the reset email. The reset itself finishes on revivesoulmusic.com
+// (handoff B9). The answer never reveals whether an account exists.
+export async function requestBase44PasswordReset(email: string) {
+  let res: Response;
+  try {
+    res = await send('/auth/reset-password-request', {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify({ email }),
+    });
+  } catch {
+    throw new Base44RequestError('Could not connect. Check your connection and try again.');
+  }
+  if (res.ok || res.status === 404) return;
+  if (res.status === 429) {
+    throw new Base44RequestError('Too many requests. Wait a moment and try again.');
+  }
+  throw new Base44RequestError('Could not send the reset email. Try again in a moment.');
 }
 
 export async function changeBase44Password(userId: string, currentPassword: string, newPassword: string) {
   if (!authToken) throw new Error('Sign in again to update your password.');
-  const response = await fetch(api('/auth/change-password'), {
+  // A wrong current password can answer 401 here, so this request does not
+  // end the session.
+  const response = await send('/auth/change-password', {
     method: 'POST',
     headers: headers(true),
     body: JSON.stringify({
@@ -127,9 +256,11 @@ export async function changeBase44Password(userId: string, currentPassword: stri
 }
 
 export async function fetchMe(): Promise<Base44User> {
-  const res = await fetch(api('/entities/User/me'), { headers: headers() });
-  if (!res.ok) throw new Error(`Could not load the member profile: ${await errorText(res)}`);
-  return (await res.json()) as Base44User;
+  const res = await authorized('/entities/User/me');
+  if (!res.ok) throw new Base44HttpError(res.status, `Could not load the member profile: ${await errorText(res)}`);
+  const user = (await res.json()) as Base44User;
+  await remember(user).catch(() => {});
+  return user;
 }
 
 const pick = (r: Base44Record, keys: string[]) => {
@@ -192,7 +323,7 @@ export const needsResign = (t: object) => {
 export const hasBase44Session = () => authToken !== null;
 
 async function listEntity(entity: string, query: string) {
-  const res = await fetch(api(`/entities/${entity}?${query}`), { headers: headers() });
+  const res = await authorized(`/entities/${entity}?${query}`);
   if (!res.ok) throw new Error(`Base44 ${entity} request failed: ${await errorText(res)}`);
   return (await res.json()) as Base44Record[];
 }
@@ -211,15 +342,9 @@ export async function fetchBase44Tracks(): Promise<Base44Fetch> {
   };
 }
 
-export async function loadSavedBase44Token() {
-  if (!authToken) authToken = await AsyncStorage.getItem(TOKEN_KEY).catch(() => null);
-  return authToken !== null;
-}
-
 export const base44Source: TrackSource = {
   name: 'RSM catalogue (Base44)',
   async getQueue() {
-    await loadSavedBase44Token();
     return (await fetchBase44Tracks()).tracks;
   },
 };

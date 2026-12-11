@@ -6,7 +6,7 @@ import {
   type AuthGateway,
   type AuthMember,
 } from '../authGateway';
-import { InboxPreview, ResetScreen } from './RecoveryScreens';
+import { ResetSentScreen, ResetScreen } from './RecoveryScreens';
 import { SignInScreen } from './SignInScreen';
 import { WelcomeScreen } from './WelcomeScreen';
 
@@ -15,11 +15,23 @@ type Screen = 'welcome' | 'sign-in' | 'reset' | 'inbox';
 type Props = {
   gateway: AuthGateway;
   onSignedIn: (member: AuthMember) => void;
-  previewRecovery: boolean;
+  // Shown once when the flow opens, for example after a session expires.
+  notice?: string;
 };
 
-export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
+// Until RSM decides on an in-app code screen (decision D2), members whose email
+// is not verified finish on the website.
+export const UNVERIFIED_EMAIL_MESSAGE =
+  'Your email address isn’t verified yet. Sign in on revivesoulmusic.com to verify it, then sign in here.';
+
+export function AuthFlow({ gateway, onSignedIn, notice }: Props) {
   const toast = useToast();
+  const { show } = toast;
+  useEffect(() => {
+    if (notice) show(notice);
+    // Only when the flow opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [screen, setScreen] = useState<Screen>('welcome');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -91,6 +103,8 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
       if (result.status === 'invalid-credentials') {
         setPassword('');
         setPasswordError('Incorrect email or password. Please try again.');
+      } else if (result.status === 'unverified-email') {
+        setRequestError(UNVERIFIED_EMAIL_MESSAGE);
       } else if (result.status === 'request-error') {
         setRequestError(result.message);
       } else {
@@ -104,12 +118,37 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
     }
   };
 
-  const submitReset = () => {
+  const sendReset = async () => {
+    if (signingIn.current) return false;
+    signingIn.current = true;
+    setBusy(true);
+    setRequestError(undefined);
+    try {
+      const result = await gateway.requestPasswordReset(email.trim());
+      if (result.status === 'sent') return true;
+      setRequestError(result.message);
+      return false;
+    } catch {
+      setRequestError('Could not send the reset email. Try again in a moment.');
+      return false;
+    } finally {
+      signingIn.current = false;
+      setBusy(false);
+    }
+  };
+
+  const submitReset = async () => {
     if (!isValidEmail(email)) {
       setEmailError('Enter a valid email address.');
       return;
     }
-    navigate('inbox');
+    Keyboard.dismiss();
+    if (await sendReset()) navigate('inbox');
+  };
+
+  const resendReset = async () => {
+    if (await sendReset()) toast.show('Reset link sent again.');
+    else toast.show('Could not resend the link. Try again in a moment.');
   };
 
   switch (screen) {
@@ -123,13 +162,7 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
           setEmail={updateEmail}
           setPassword={updatePassword}
           onSubmit={submitSignIn}
-          onForgot={() => {
-            if (previewRecovery) navigate('reset');
-            else {
-              Keyboard.dismiss();
-              toast.defer('Password reset');
-            }
-          }}
+          onForgot={() => navigate('reset')}
           onBack={goBack}
           emailError={emailError}
           passwordError={passwordError}
@@ -145,13 +178,17 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
           onSubmit={submitReset}
           onBack={goBack}
           emailError={emailError}
+          requestError={requestError}
+          busy={busy}
         />
       );
     case 'inbox':
       return (
-        <InboxPreview
+        <ResetSentScreen
           email={email.trim()}
           onBack={goBack}
+          onResend={resendReset}
+          resending={busy}
           onSignIn={() => navigate('sign-in')}
         />
       );

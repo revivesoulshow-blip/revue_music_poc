@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DevSettings, StatusBar, StyleSheet } from 'react-native';
+import { AppState, DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
 import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
@@ -11,7 +11,11 @@ import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
 import { Toast, ToastProvider } from './src/components/Toast';
-import { changeBase44Password, signOutBase44 } from './src/data/base44Source';
+import {
+  changeBase44Password,
+  onSessionExpired,
+  signOutBase44,
+} from './src/data/base44Source';
 import { resetPlaybackSession } from './src/player/setup';
 import {
   previewMember,
@@ -19,7 +23,8 @@ import {
 } from './src/features/profile/profileModel';
 
 type Entry =
-  | { screen: 'restoring' | 'auth' | 'prototype' }
+  | { screen: 'restoring' | 'prototype' }
+  | { screen: 'auth'; notice?: string }
   | {
       screen: 'home';
       member: AuthMember;
@@ -85,6 +90,40 @@ function App() {
     }
   }, []);
 
+  // A 401 from any signed-in request ends the session. Local library data on
+  // the phone is kept.
+  useEffect(
+    () =>
+      onSessionExpired(() => {
+        resetPlaybackSession().catch(() => {});
+        setEntry({
+          screen: 'auth',
+          notice: 'Your session has ended. Sign in again to continue.',
+        });
+      }),
+    [],
+  );
+
+  // Re-read membership when the app comes back to the foreground, so a
+  // Premium change shows without signing in again (handoff 02).
+  const signedIn = entry.screen === 'home' && !entry.membershipPreview;
+  useEffect(() => {
+    if (!signedIn) return;
+    const subscription = AppState.addEventListener('change', state => {
+      if (state !== 'active') return;
+      base44AuthGateway.refreshMember().then(
+        member =>
+          setEntry(current =>
+            current.screen === 'home' && !current.membershipPreview
+              ? { ...current, member }
+              : current,
+          ),
+        () => {},
+      );
+    });
+    return () => subscription.remove();
+  }, [signedIn]);
+
   const memberId = entry.screen === 'home' ? entry.member.id : undefined;
 
   async function signOut() {
@@ -103,7 +142,7 @@ function App() {
           <AuthFlow
             gateway={base44AuthGateway}
             onSignedIn={member => setEntry({ screen: 'home', member })}
-            previewRecovery={__DEV__}
+            notice={entry.notice}
           />
           <Toast bottom={48} />
         </ToastProvider>
@@ -113,7 +152,7 @@ function App() {
           <LocalLibraryProvider>
             <BrowseHomeScreen
               member={entry.member}
-              membership={entry.membershipPreview ?? 'unknown'}
+              membership={entry.membershipPreview ?? membershipOf(entry.member)}
               playerPreview={entry.playerPreview}
               onSignOut={signOut}
               onChangePassword={
@@ -129,6 +168,12 @@ function App() {
       {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>
   );
+}
+
+function membershipOf(member: AuthMember): MembershipState {
+  if (member.premium === true) return 'premium';
+  if (member.premium === false) return 'standard';
+  return 'unknown';
 }
 
 const styles = StyleSheet.create({

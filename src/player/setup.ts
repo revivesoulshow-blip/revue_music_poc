@@ -8,7 +8,7 @@ import TrackPlayer, {
 } from 'react-native-track-player';
 import { DATA_SOURCE } from '../config';
 import type { RsmTrack } from '../data';
-import { base44Source, loadSavedBase44Token, needsResign, signTrack } from '../data/base44Source';
+import { base44Source, needsResign, signTrack } from '../data/base44Source';
 import { sampleSource } from '../data/sampleSource';
 import { sessionLog } from './sessionLog';
 
@@ -59,9 +59,11 @@ const fromPlayerTrack = (t: Track): RsmTrack => ({
   artworkUrl: t.artwork as string | undefined,
 });
 
-// Real RSM songs when a Base44 login is saved on the phone, else the samples.
+// Real RSM songs when the Base44 catalogue is switched on, else the samples.
+// Signing in alone no longer switches the queue: catalogue playback moves to
+// getSignedAudioUrl separately.
 async function initialQueue(): Promise<RsmTrack[]> {
-  if (DATA_SOURCE === 'base44' || (await loadSavedBase44Token())) {
+  if (DATA_SOURCE === 'base44') {
     try {
       const tracks = await base44Source.getQueue();
       if (tracks.length > 0) {
