@@ -14,8 +14,13 @@ import {
   findLibrarySong,
   initialLibrary,
 } from '../src/features/library/libraryData';
+import { Toast, ToastProvider } from '../src/components/Toast';
+import { LibraryScreen } from '../src/features/library/presentation/LibraryScreen';
 import {
   AddSongsSheet,
+  DeletePlaylistSheet,
+  OptionsSheet,
+  RenamePlaylistSheet,
   NewPlaylistSheet,
 } from '../src/features/library/presentation/LibrarySheets';
 
@@ -25,6 +30,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
 );
 jest.mock('react-native-track-player', () => ({}));
+jest.mock('../src/features/library/libraryPlayback', () => ({
+  playLibrarySongs: jest.fn(),
+}));
 
 test('creates a playlist, adds a sample, and restores the playlist on remount', async () => {
   await AsyncStorage.clear();
@@ -169,6 +177,109 @@ test('adds the same player track to selected playlists once and keeps prior entr
   expect(onFinish).toHaveBeenLastCalledWith([]);
   expect(snapshot.playlists[0].songs.filter(id => id === song.id)).toHaveLength(
     1,
+  );
+  act(() => view.unmount());
+});
+
+test('opens playlist and song options, defers sharing, and persists local changes', async () => {
+  await AsyncStorage.clear();
+  let view: ReactTestRenderer;
+  let snapshot = initialLibrary;
+
+  function Probe({ showScreen }: { showScreen: boolean }) {
+    snapshot = useLocalLibrary().data;
+    return showScreen ? (
+      <ToastProvider>
+        <LibraryScreen
+          topInset={54}
+          bottomInset={34}
+          foreground
+          initialPlaylistId="sunday"
+          onBack={() => {}}
+          onOpen={() => {}}
+          onBrowseReleases={() => {}}
+        />
+        <Toast bottom={150} />
+      </ToastProvider>
+    ) : null;
+  }
+
+  async function mount(showScreen: boolean) {
+    await act(async () => {
+      view = create(
+        <LocalLibraryProvider>
+          <Probe showScreen={showScreen} />
+        </LocalLibraryProvider>,
+      );
+    });
+  }
+
+  const open = (label: string) =>
+    act(() => {
+      view.root
+        .findAll(
+          node =>
+            node.props.accessibilityLabel === label &&
+            typeof node.props.onPress === 'function',
+        )[0]
+        .props.onPress();
+    });
+
+  const choose = async (title: string) => {
+    const sheet = view.root.findByType(OptionsSheet);
+    const option = sheet.props.options.find(
+      (candidate: { title: string }) => candidate.title === title,
+    );
+    await act(async () => option.onPress());
+  };
+
+  await mount(true);
+  open('Playlist options');
+  await choose('Share');
+  expect(JSON.stringify(view!.toJSON())).toContain(
+    'Sharing will be available in Milestone 4.',
+  );
+  expect(view!.root.findAllByType(OptionsSheet)).toHaveLength(0);
+
+  open('Playlist options');
+  await choose('Rename playlist');
+  await act(async () =>
+    view.root.findByType(RenamePlaylistSheet).props.onSave(' Sunday Sessions '),
+  );
+  expect(snapshot.playlists[0].title).toBe('Sunday Sessions');
+
+  open('Options for Seven Trumpets');
+  await choose('Add to Favorites');
+  expect(snapshot.songs).toContain('preview/Seven Trumpets');
+
+  open('Options for Seven Trumpets');
+  await choose('Remove from Favorites');
+  expect(snapshot.songs).not.toContain('preview/Seven Trumpets');
+
+  open('Options for Seven Trumpets');
+  await choose('Remove from playlist');
+  expect(snapshot.playlists[0].songs).not.toContain('preview/Seven Trumpets');
+  expect(snapshot.playlists[1].songs).toContain('preview/Seven Trumpets');
+
+  open('Playlist options');
+  await choose('Delete playlist');
+  act(() => view.root.findByType(DeletePlaylistSheet).props.onClose());
+  expect(snapshot.playlists[0].id).toBe('sunday');
+
+  act(() => view.unmount());
+  await mount(true);
+  expect(snapshot.playlists[0].title).toBe('Sunday Sessions');
+  expect(snapshot.playlists[0].songs).not.toContain('preview/Seven Trumpets');
+  open('Playlist options');
+  await choose('Delete playlist');
+  await act(async () =>
+    view.root.findByType(DeletePlaylistSheet).props.onDelete(),
+  );
+
+  act(() => view.unmount());
+  await mount(false);
+  expect(snapshot.playlists.some(playlist => playlist.id === 'sunday')).toBe(
+    false,
   );
   act(() => view.unmount());
 });

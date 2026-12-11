@@ -10,6 +10,7 @@ import {
   Text,
   TextInput,
   View,
+  type ImageSourcePropType,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
 import { librarySongs } from '../libraryData';
@@ -32,8 +33,13 @@ export function NewPlaylistSheet({
 export function NewPlaylistForm({
   onClose,
   onCreate,
-}: Omit<SheetProps, 'inset'> & { onCreate: (title: string) => void }) {
-  const [title, setTitle] = useState('');
+  initialTitle,
+}: Omit<SheetProps, 'inset'> & {
+  onCreate: (title: string) => void;
+  initialTitle?: string;
+}) {
+  const [title, setTitle] = useState(initialTitle ?? '');
+  const renaming = initialTitle !== undefined;
   const creating = useRef(false);
   const submitted = title.trim();
   const create = (value: string) => {
@@ -43,16 +49,22 @@ export function NewPlaylistForm({
     onCreate(name);
   };
   return (
-    <>
+    <ScrollView
+      style={styles.formScroll}
+      bounces={false}
+      keyboardShouldPersistTaps="handled"
+    >
       <Text
         accessibilityRole="header"
         style={[libraryType.heading, styles.center]}
       >
-        New playlist
+        {renaming ? 'Rename playlist' : 'New playlist'}
       </Text>
-      <Text style={[libraryType.body, styles.center, styles.description]}>
-        Give it a name. You can add songs right after.
-      </Text>
+      {!renaming && (
+        <Text style={[libraryType.body, styles.center, styles.description]}>
+          Give it a name. You can add songs right after.
+        </Text>
+      )}
       <Text style={[libraryType.caption, styles.label]}>Playlist name</Text>
       <View style={styles.field}>
         <Image
@@ -75,14 +87,134 @@ export function NewPlaylistForm({
         />
       </View>
       <SheetButton
-        title="Create playlist"
+        title={renaming ? 'Save name' : 'Create playlist'}
         disabled={!submitted}
         onPress={() => create(title)}
       />
       <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8}>
         <Text style={[libraryType.headline, styles.cancel]}>Cancel</Text>
       </Pressable>
-    </>
+    </ScrollView>
+  );
+}
+
+export type SheetAction = {
+  title: string;
+  icon: ImageSourcePropType;
+  onPress: () => void;
+  destructive?: boolean;
+};
+
+export function OptionsSheet({
+  inset,
+  onClose,
+  title,
+  subtitle,
+  artwork,
+  options,
+}: SheetProps & {
+  title: string;
+  subtitle?: string;
+  artwork?: React.ReactNode;
+  options: SheetAction[];
+}) {
+  return (
+    <Sheet inset={inset} onClose={onClose}>
+      <ScrollView bounces={false}>
+        <View style={styles.optionHeader}>
+          {artwork}
+          <View style={styles.optionText}>
+            <Text accessibilityRole="header" style={libraryType.headline}>
+              {title}
+            </Text>
+            {!!subtitle && <Text style={libraryType.caption}>{subtitle}</Text>}
+          </View>
+        </View>
+        {options.map(option => (
+          <Pressable
+            key={option.title}
+            accessibilityRole="button"
+            onPress={option.onPress}
+            style={styles.option}
+          >
+            <Image
+              source={option.icon}
+              accessible={false}
+              style={[styles.optionIcon, option.destructive && styles.danger]}
+            />
+            <Text
+              style={[
+                libraryType.strong,
+                option.destructive && styles.dangerText,
+              ]}
+            >
+              {option.title}
+            </Text>
+          </Pressable>
+        ))}
+        <Pressable
+          accessibilityRole="button"
+          onPress={onClose}
+          style={styles.optionCancel}
+        >
+          <Text style={libraryType.strong}>Cancel</Text>
+        </Pressable>
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+export function RenamePlaylistSheet({
+  inset,
+  onClose,
+  title,
+  onSave,
+}: SheetProps & { title: string; onSave: (title: string) => void }) {
+  return (
+    <Sheet inset={inset} onClose={onClose}>
+      <NewPlaylistForm
+        initialTitle={title}
+        onClose={onClose}
+        onCreate={onSave}
+      />
+    </Sheet>
+  );
+}
+
+export function DeletePlaylistSheet({
+  inset,
+  onClose,
+  title,
+  onDelete,
+}: SheetProps & { title: string; onDelete: () => void }) {
+  return (
+    <Sheet inset={inset} onClose={onClose}>
+      <Text
+        accessibilityRole="header"
+        style={[libraryType.heading, styles.center]}
+      >
+        Delete playlist?
+      </Text>
+      <Text style={[libraryType.body, styles.center, styles.description]}>
+        “{title}” will be removed from your Library on this device.
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onDelete}
+        style={styles.deleteButton}
+      >
+        <Text style={[libraryType.strong, styles.dangerText]}>
+          Delete playlist
+        </Text>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onClose}
+        style={styles.optionCancel}
+      >
+        <Text style={libraryType.strong}>Keep playlist</Text>
+      </Pressable>
+    </Sheet>
   );
 }
 
@@ -213,6 +345,7 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 24,
     paddingHorizontal: 24,
     paddingTop: 10,
+    maxHeight: '92%',
   },
   grabber: {
     width: 36,
@@ -222,9 +355,40 @@ const styles = StyleSheet.create({
     backgroundColor: '#63636b',
     marginBottom: 20,
   },
+  optionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginBottom: 10,
+  },
+  optionText: { flex: 1, gap: 3 },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 52,
+    gap: 14,
+  },
+  optionIcon: { width: 22, height: 22, tintColor: colors.textSecondary },
+  danger: { tintColor: colors.danger },
+  dangerText: { color: colors.danger },
+  optionCancel: {
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  deleteButton: {
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: radius.pill,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+  },
+  formScroll: { flexGrow: 0, flexShrink: 1 },
   center: { textAlign: 'center' },
   description: { marginTop: 6 },
-  label: { marginTop: 24, marginBottom: 8 },
+  label: { marginTop: 12, marginBottom: 8 },
   field: {
     minHeight: 52,
     borderRadius: radius.lg,

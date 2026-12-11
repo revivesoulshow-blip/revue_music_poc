@@ -80,17 +80,15 @@ export function PlayerPlaylistSheet({
       >
         <View style={styles.handle} />
         {creating ? (
-          <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
-            <NewPlaylistForm
-              onClose={onCancel}
-              onCreate={title => {
-                const id = createPlaylist(title);
-                setSelected(previous => [...previous, id]);
-                Keyboard.dismiss();
-                onCancel();
-              }}
-            />
-          </ScrollView>
+          <NewPlaylistForm
+            onClose={onCancel}
+            onCreate={title => {
+              const id = createPlaylist(title);
+              setSelected(previous => [...previous, id]);
+              Keyboard.dismiss();
+              onCancel();
+            }}
+          />
         ) : (
           <>
             <View style={styles.heading}>

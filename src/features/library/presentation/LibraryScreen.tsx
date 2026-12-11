@@ -9,6 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useToast } from '../../../components/Toast';
 import { colors, radius } from '../../../theme';
 import {
   findAlbum,
@@ -24,6 +25,7 @@ import {
   previewHistory,
   recentGroup,
   type LibraryPlaylist,
+  type LibrarySong,
 } from '../libraryData';
 import { playLibrarySongs } from '../libraryPlayback';
 import {
@@ -34,7 +36,13 @@ import {
   PlaylistMosaic,
   libraryType,
 } from './LibraryParts';
-import { AddSongsSheet, NewPlaylistSheet } from './LibrarySheets';
+import {
+  AddSongsSheet,
+  DeletePlaylistSheet,
+  NewPlaylistSheet,
+  OptionsSheet,
+  RenamePlaylistSheet,
+} from './LibrarySheets';
 
 type Page =
   | { kind: 'root' | 'favorites' | 'history' }
@@ -58,14 +66,19 @@ export function LibraryScreen({
   onOpen,
   onBrowseReleases,
 }: Props) {
-  const { data, createPlaylist, addSongs } = useLocalLibrary();
+  const library = useLocalLibrary();
+  const { data, createPlaylist, addSongs } = library;
+  const toast = useToast();
   const [page, setPage] = useState<Page>(() =>
     initialPlaylistId &&
     data.playlists.some(item => item.id === initialPlaylistId)
       ? { kind: 'playlist', id: initialPlaylistId }
       : { kind: 'root' },
   );
-  const [sheet, setSheet] = useState<'new' | 'add'>();
+  const [sheet, setSheet] = useState<
+    | { kind: 'new' | 'add' | 'playlist' | 'rename' | 'delete' }
+    | { kind: 'song'; song: LibrarySong }
+  >();
   const playlist =
     page.kind === 'playlist'
       ? data.playlists.find(item => item.id === page.id)
@@ -84,6 +97,10 @@ export function LibraryScreen({
 
   const showPlaylist = (id: string) => setPage({ kind: 'playlist', id });
   const closeSheet = () => setSheet(undefined);
+  const share = () => {
+    closeSheet();
+    toast.defer('Sharing');
+  };
 
   return (
     <View style={styles.screen}>
@@ -115,7 +132,7 @@ export function LibraryScreen({
       >
         {root && (
           <LibraryRoot
-            onCreate={() => setSheet('new')}
+            onCreate={() => setSheet({ kind: 'new' })}
             onFavorites={() => setPage({ kind: 'favorites' })}
             onHistory={() => setPage({ kind: 'history' })}
             onPlaylist={showPlaylist}
@@ -140,11 +157,14 @@ export function LibraryScreen({
           <PlaylistPage
             playlist={playlist}
             onBack={() => setPage({ kind: 'root' })}
-            onAdd={() => setSheet('add')}
+            onAdd={() => setSheet({ kind: 'add' })}
+            onOptions={() => setSheet({ kind: 'playlist' })}
+            onSongOptions={song => setSheet({ kind: 'song', song })}
+            onUnavailablePlayback={() => toast.defer('Catalogue playback')}
           />
         )}
       </ScrollView>
-      {sheet === 'new' && (
+      {sheet?.kind === 'new' && (
         <NewPlaylistSheet
           inset={bottomInset}
           onClose={closeSheet}
@@ -154,7 +174,7 @@ export function LibraryScreen({
           }}
         />
       )}
-      {sheet === 'add' && playlist && (
+      {sheet?.kind === 'add' && playlist && (
         <AddSongsSheet
           inset={bottomInset}
           onClose={closeSheet}
@@ -163,6 +183,96 @@ export function LibraryScreen({
             addSongs(playlist.id, ids);
             closeSheet();
           }}
+        />
+      )}
+      {sheet?.kind === 'playlist' && playlist && (
+        <OptionsSheet
+          inset={bottomInset}
+          onClose={closeSheet}
+          title={playlist.title}
+          subtitle={`Your playlist · ${songCount(
+            findLibrarySongs(playlist.songs).length,
+          )}`}
+          artwork={<PlaylistMosaic playlist={playlist} size={48} />}
+          options={[
+            {
+              title: 'Rename playlist',
+              icon: require('../assets/name-icon.png'),
+              onPress: () => setSheet({ kind: 'rename' }),
+            },
+            {
+              title: 'Share',
+              icon: require('../../player/assets/option-share.png'),
+              onPress: share,
+            },
+            {
+              title: 'Delete playlist',
+              icon: require('../../profile/assets/delete.png'),
+              onPress: () => setSheet({ kind: 'delete' }),
+              destructive: true,
+            },
+          ]}
+        />
+      )}
+      {sheet?.kind === 'rename' && playlist && (
+        <RenamePlaylistSheet
+          inset={bottomInset}
+          title={playlist.title}
+          onClose={closeSheet}
+          onSave={title => {
+            library.renamePlaylist(playlist.id, title);
+            closeSheet();
+            toast.show('Playlist renamed.');
+          }}
+        />
+      )}
+      {sheet?.kind === 'delete' && playlist && (
+        <DeletePlaylistSheet
+          inset={bottomInset}
+          title={playlist.title}
+          onClose={closeSheet}
+          onDelete={() => {
+            library.deletePlaylist(playlist.id);
+            closeSheet();
+            setPage({ kind: 'root' });
+            toast.show('Playlist deleted.');
+          }}
+        />
+      )}
+      {sheet?.kind === 'song' && playlist && (
+        <OptionsSheet
+          inset={bottomInset}
+          onClose={closeSheet}
+          title={sheet.song.title}
+          subtitle={sheet.song.artist}
+          artwork={<LibraryArt artwork={sheet.song.artwork} size={48} />}
+          options={[
+            {
+              title: data.songs.includes(sheet.song.id)
+                ? 'Remove from Favorites'
+                : 'Add to Favorites',
+              icon: require('../../player/assets/option-heart.png'),
+              onPress: () => {
+                library.toggle('songs', sheet.song.id);
+                closeSheet();
+              },
+            },
+            {
+              title: 'Share',
+              icon: require('../../player/assets/option-share.png'),
+              onPress: share,
+            },
+            {
+              title: 'Remove from playlist',
+              icon: require('../../profile/assets/delete.png'),
+              onPress: () => {
+                library.removeSong(playlist.id, sheet.song.id);
+                closeSheet();
+                toast.show('Song removed from playlist.');
+              },
+              destructive: true,
+            },
+          ]}
         />
       )}
     </View>
@@ -340,6 +450,8 @@ function FavoritesPage({
 }) {
   const [tab, setTab] = useState<FavoriteTab>('Songs');
   const { data, toggle } = useLocalLibrary();
+  const toast = useToast();
+  const deferPlayback = () => toast.defer('Catalogue playback');
   const songs = findLibrarySongs(data.songs);
   const playable = songs.some(song => !!song.sample);
   const emptyFavorites =
@@ -353,7 +465,13 @@ function FavoritesPage({
             image={require('../assets/shuffle-amber.png')}
             size={22}
             label="Shuffle favorite songs"
-            onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+            onPress={
+              playable
+                ? () => playLibrarySongs(songs, true)
+                : songs.length
+                ? deferPlayback
+                : undefined
+            }
           />
         }
       />
@@ -371,13 +489,25 @@ function FavoritesPage({
         <PlaybackButton
           label="Play"
           image={require('../assets/play.png')}
-          onPress={playable ? () => playLibrarySongs(songs) : undefined}
+          onPress={
+            playable
+              ? () => playLibrarySongs(songs)
+              : songs.length
+              ? deferPlayback
+              : undefined
+          }
           primary
         />
         <PlaybackButton
           label="Shuffle"
           image={require('../assets/shuffle-white.png')}
-          onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+          onPress={
+            playable
+              ? () => playLibrarySongs(songs, true)
+              : songs.length
+              ? deferPlayback
+              : undefined
+          }
         />
       </View>
       {emptyFavorites ? (
@@ -421,7 +551,7 @@ function FavoritesPage({
                   />
                 }
                 onPress={
-                  song.sample ? () => playLibrarySongs([song]) : undefined
+                  song.sample ? () => playLibrarySongs([song]) : deferPlayback
                 }
               />
             ))}
@@ -498,6 +628,7 @@ function HistoryPage({
   onOpen: Props['onOpen'];
 }) {
   const { data } = useLocalLibrary();
+  const toast = useToast();
   const showPreviewHistory = hasPreviewHistory(data.playlists);
   const now = new Date();
   const times = new Intl.DateTimeFormat(undefined, {
@@ -549,17 +680,18 @@ function HistoryPage({
               const playlist = data.playlists.find(
                 entry => entry.id === item.playlist,
               );
+              if (item.playlist && !playlist) return null;
               const action = item.album
                 ? () => onOpen({ kind: 'album', title: item.album! })
                 : item.artist
                 ? () => onOpen({ kind: 'artist', title: item.artist! })
                 : playlist
                 ? () => onPlaylist(playlist.id)
-                : undefined;
+                : () => toast.defer('Catalogue playback');
               return (
                 <LibraryRow
                   key={item.title}
-                  title={item.title}
+                  title={playlist?.title ?? item.title}
                   subtitle={
                     playlist
                       ? `Playlist · ${songCount(playlist.songs.length)}`
@@ -594,10 +726,16 @@ function PlaylistPage({
   playlist,
   onBack,
   onAdd,
+  onOptions,
+  onSongOptions,
+  onUnavailablePlayback,
 }: {
   playlist: LibraryPlaylist;
   onBack: () => void;
   onAdd: () => void;
+  onOptions: () => void;
+  onSongOptions: (song: LibrarySong) => void;
+  onUnavailablePlayback: () => void;
 }) {
   const width = useWindowDimensions().width;
   const songs = findLibrarySongs(playlist.songs);
@@ -611,6 +749,7 @@ function PlaylistPage({
             image={require('../../player/assets/more.png')}
             size={22}
             label="Playlist options"
+            onPress={onOptions}
           />
         }
       />
@@ -644,15 +783,23 @@ function PlaylistPage({
           label="Shuffle playlist"
           image={require('../assets/playlist-shuffle.png')}
           size={24}
-          onPress={playable ? () => playLibrarySongs(songs, true) : undefined}
+          onPress={
+            playable
+              ? () => playLibrarySongs(songs, true)
+              : songs.length
+              ? onUnavailablePlayback
+              : undefined
+          }
           quiet
         />
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Play playlist"
-          accessibilityState={{ disabled: !playable }}
-          disabled={!playable}
-          onPress={() => playLibrarySongs(songs)}
+          accessibilityState={{ disabled: !songs.length }}
+          disabled={!songs.length}
+          onPress={
+            playable ? () => playLibrarySongs(songs) : onUnavailablePlayback
+          }
           style={styles.disc}
         >
           <Image
@@ -673,10 +820,13 @@ function PlaylistPage({
               image={require('../../home/assets/more-row.png')}
               size={20}
               label={`Options for ${song.title}`}
+              onPress={() => onSongOptions(song)}
               quiet
             />
           }
-          onPress={song.sample ? () => playLibrarySongs([song]) : undefined}
+          onPress={
+            song.sample ? () => playLibrarySongs([song]) : onUnavailablePlayback
+          }
         />
       ))}
       {!songs.length && (

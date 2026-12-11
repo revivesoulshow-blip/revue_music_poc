@@ -24,6 +24,9 @@ type LibraryContextValue = {
   ready: boolean;
   toggle: (collection: Collection, id: string) => void;
   createPlaylist: (title: string) => string;
+  renamePlaylist: (playlistId: string, title: string) => void;
+  deletePlaylist: (playlistId: string) => void;
+  removeSong: (playlistId: string, songId: string) => void;
   addSongs: (playlistId: string, songIds: string[]) => void;
   addSongsToPlaylists: (playlistIds: string[], songIds: string[]) => void;
   record: (id: string) => void;
@@ -145,6 +148,34 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
         playlists: [{ id, title, songs: [] }, ...previous.playlists],
       }));
       return id;
+    },
+    renamePlaylist(playlistId, title) {
+      const name = title.trim();
+      if (!name) return;
+      update(previous => ({
+        ...previous,
+        playlists: previous.playlists.map(playlist =>
+          playlist.id === playlistId ? { ...playlist, title: name } : playlist,
+        ),
+      }));
+    },
+    deletePlaylist(playlistId) {
+      update(previous => ({
+        ...previous,
+        playlists: previous.playlists.filter(
+          playlist => playlist.id !== playlistId,
+        ),
+      }));
+    },
+    removeSong(playlistId, songId) {
+      update(previous => ({
+        ...previous,
+        playlists: previous.playlists.map(playlist =>
+          playlist.id === playlistId
+            ? { ...playlist, songs: playlist.songs.filter(id => id !== songId) }
+            : playlist,
+        ),
+      }));
     },
     addSongs(playlistId, songIds) {
       addSongsToPlaylists([playlistId], songIds);
