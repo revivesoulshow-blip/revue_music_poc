@@ -1,6 +1,7 @@
+import { useToast } from '../../../components/Toast';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, radius } from '../../../theme';
-import { AuthButton, AuthError, AuthField } from './AuthControls';
+import { AuthButton, AuthField } from './AuthControls';
 import { AuthLayout } from './AuthLayout';
 import { authColors, type } from './authStyles';
 
@@ -10,7 +11,6 @@ type ResetProps = {
   onSubmit: () => void;
   onBack: () => void;
   emailError?: string;
-  requestError?: string;
 };
 
 export function ResetScreen({
@@ -19,7 +19,6 @@ export function ResetScreen({
   onSubmit,
   onBack,
   emailError,
-  requestError,
 }: ResetProps) {
   return (
     <AuthLayout onBack={onBack} footerPadding={0}>
@@ -27,8 +26,7 @@ export function ResetScreen({
         Reset your password
       </Text>
       <Text style={[type.body, styles.intro]}>
-        Enter the email you use for Revive Soul Music and we’ll send you a link
-        to set a new password.
+        Enter your Revive Soul Music email to preview the reset flow.
       </Text>
       <AuthField
         kind="email"
@@ -40,11 +38,6 @@ export function ResetScreen({
       <View style={styles.send}>
         <AuthButton label="Send reset link" onPress={onSubmit} />
       </View>
-      {requestError && (
-        <View style={styles.message}>
-          <AuthError>{requestError}</AuthError>
-        </View>
-      )}
       <View style={styles.spacer} />
       <View style={styles.inline}>
         <Text style={type.caption}>Remembered it?</Text>
@@ -65,6 +58,8 @@ type InboxProps = {
 };
 
 export function InboxPreview({ email, onBack, onSignIn }: InboxProps) {
+  const toast = useToast();
+  const deferReset = () => toast.defer('Password reset');
   return (
     <AuthLayout onBack={onBack} inbox footerPadding={24}>
       <View style={styles.inbox}>
@@ -88,17 +83,20 @@ export function InboxPreview({ email, onBack, onSignIn }: InboxProps) {
       </View>
       <View style={styles.spacer} />
       <View style={styles.actions}>
-        <AuthButton label="Open email app" />
+        <AuthButton label="Open email app" onPress={deferReset} />
         <View style={styles.inline}>
           <Text style={[type.callout, styles.resendPrompt]}>
             Didn’t get it?
           </Text>
-          <Text
-            accessibilityState={{ disabled: true }}
-            style={[type.callout, styles.link, styles.unavailable]}
+          <Pressable
+            accessibilityRole="button"
+            onPress={deferReset}
+            hitSlop={8}
           >
-            Resend link
-          </Text>
+            <Text style={[type.callout, styles.link, styles.medium]}>
+              Resend link
+            </Text>
+          </Pressable>
         </View>
         <Pressable accessibilityRole="button" hitSlop={10} onPress={onSignIn}>
           <Text style={[type.strong, styles.backToSignIn]}>
@@ -113,7 +111,6 @@ export function InboxPreview({ email, onBack, onSignIn }: InboxProps) {
 const styles = StyleSheet.create({
   intro: { marginTop: 8, marginBottom: 28 },
   send: { marginTop: 28 },
-  message: { marginTop: 14 },
   spacer: { flexGrow: 1, minHeight: 32 },
   inline: {
     flexDirection: 'row',
@@ -142,6 +139,5 @@ const styles = StyleSheet.create({
   preview: { marginTop: 12, textAlign: 'center' },
   actions: { gap: 14, alignItems: 'center' },
   resendPrompt: { color: authColors.footer },
-  unavailable: { opacity: 0.7, fontFamily: 'Inter-SemiBold' },
   backToSignIn: { color: colors.textMuted },
 });

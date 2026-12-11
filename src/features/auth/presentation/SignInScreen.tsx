@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/Toast';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../../../theme';
@@ -32,6 +33,7 @@ export function SignInScreen({
   requestError,
   busy,
 }: Props) {
+  const toast = useToast();
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   return (
@@ -40,8 +42,7 @@ export function SignInScreen({
         Welcome back
       </Text>
       <Text style={[type.body, styles.intro]}>
-        Use the same email and password as revivesoulmusic.com. Premium is
-        recognised as soon as you sign in.
+        Use your Revive Soul Music email and password.
       </Text>
       <AuthField
         kind="email"
@@ -79,13 +80,22 @@ export function SignInScreen({
         </View>
       )}
       <Text style={[type.caption, styles.hint]}>
-        Joined revivesoulmusic.com with Google or Facebook? Tap Forgot password
-        to set a password for the app.
+        If you joined with Google or Facebook, use the website to manage your
+        sign-in.
       </Text>
       <View style={styles.spacer} />
-      <Text style={[type.caption, styles.footer]}>
-        Terms of Service · Privacy Policy
-      </Text>
+      <View style={styles.legal}>
+        {(['Terms of Service', 'Privacy Policy'] as const).map(label => (
+          <Pressable
+            key={label}
+            accessibilityRole="button"
+            hitSlop={8}
+            onPress={() => toast.defer(label)}
+          >
+            <Text style={[type.caption, styles.footer]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
     </AuthLayout>
   );
 }
@@ -103,5 +113,11 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   spacer: { flexGrow: 1, minHeight: 28 },
+  legal: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    gap: 12,
+  },
   footer: { textAlign: 'center' },
 });

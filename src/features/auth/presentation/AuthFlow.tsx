@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/Toast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, Keyboard } from 'react-native';
 import {
@@ -18,6 +19,7 @@ type Props = {
 };
 
 export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
+  const toast = useToast();
   const [screen, setScreen] = useState<Screen>('welcome');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -107,8 +109,7 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
       setEmailError('Enter a valid email address.');
       return;
     }
-    if (previewRecovery) navigate('inbox');
-    else setRequestError('Password reset is currently unavailable in the app.');
+    navigate('inbox');
   };
 
   switch (screen) {
@@ -122,7 +123,13 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
           setEmail={updateEmail}
           setPassword={updatePassword}
           onSubmit={submitSignIn}
-          onForgot={() => navigate('reset')}
+          onForgot={() => {
+            if (previewRecovery) navigate('reset');
+            else {
+              Keyboard.dismiss();
+              toast.defer('Password reset');
+            }
+          }}
           onBack={goBack}
           emailError={emailError}
           passwordError={passwordError}
@@ -138,7 +145,6 @@ export function AuthFlow({ gateway, onSignedIn, previewRecovery }: Props) {
           onSubmit={submitReset}
           onBack={goBack}
           emailError={emailError}
-          requestError={requestError}
         />
       );
     case 'inbox':
