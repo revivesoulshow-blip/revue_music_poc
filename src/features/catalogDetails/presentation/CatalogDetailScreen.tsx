@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/Toast';
 import { useState } from 'react';
 import {
   Image,
@@ -9,6 +10,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useLocalLibrary } from '../../library/LocalLibrary';
+import { LibraryArt } from '../../library/presentation/LibraryParts';
+import { OptionsSheet } from '../../library/presentation/LibrarySheets';
 import { useActiveTrack } from 'react-native-track-player';
 import { CoverBackdrop, Shade } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
@@ -26,8 +29,12 @@ import {
   DetailBar,
   DetailIcon,
   detailType,
-  shareCatalogue,
 } from './DetailControls';
+
+import {
+  CatalogTrackOptions,
+  type CatalogOptionTrack,
+} from './CatalogTrackOptions';
 
 type Props = {
   route: CatalogRoute;
@@ -46,8 +53,28 @@ export function CatalogDetailScreen({
   onBack,
   onOpen,
 }: Props) {
+  const toast = useToast();
+  const library = useLocalLibrary();
+  const [showDetails, setShowDetails] = useState(false);
+  const [trackOptions, setTrackOptions] = useState<CatalogOptionTrack>();
+  const share = () => toast.defer('Sharing');
   const album = route.kind === 'album' ? findAlbum(route.title) : undefined;
   const artist = route.kind === 'artist' ? findArtist(route.title) : undefined;
+  const subject = album
+    ? {
+        title: album.title,
+        subtitle: album.subtitle,
+        artwork: album.artwork,
+        collection: 'albums' as const,
+      }
+    : artist
+    ? {
+        title: artist.name,
+        subtitle: 'Artist',
+        artwork: artist.portrait,
+        collection: 'artists' as const,
+      }
+    : undefined;
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -61,16 +88,61 @@ export function CatalogDetailScreen({
             topInset={topInset}
             premium={premium}
             onOpen={onOpen}
+            onShare={share}
+            onOptions={() => setShowDetails(true)}
+            onTrackOptions={setTrackOptions}
           />
         )}
-        {artist && <ArtistContent artist={artist} onOpen={onOpen} />}
+        {artist && (
+          <ArtistContent
+            artist={artist}
+            onOpen={onOpen}
+            onShare={share}
+            onTrackOptions={setTrackOptions}
+          />
+        )}
       </ScrollView>
       <DetailBar
         top={topInset}
         album={!!album}
         onBack={onBack}
-        onShare={() => album && shareCatalogue(album.title, album.subtitle)}
+        onOptions={() => setShowDetails(true)}
       />
+      {showDetails && subject && (
+        <OptionsSheet
+          inset={bottomInset}
+          onClose={() => setShowDetails(false)}
+          title={subject.title}
+          subtitle={subject.subtitle}
+          artwork={<LibraryArt artwork={subject.artwork} size={48} />}
+          options={[
+            {
+              title: library.data[subject.collection].includes(subject.title)
+                ? 'Remove from Favorites'
+                : 'Add to Favorites',
+              icon: require('../../player/assets/option-heart.png'),
+              onPress: () => {
+                library.toggle(subject.collection, subject.title);
+                setShowDetails(false);
+              },
+            },
+            {
+              title: 'Share',
+              icon: require('../../player/assets/option-share.png'),
+              onPress: () => {
+                setShowDetails(false);
+                share();
+              },
+            },
+          ]}
+        />
+      )}
+      {trackOptions && (
+        <CatalogTrackOptions
+          track={trackOptions}
+          onClose={() => setTrackOptions(undefined)}
+        />
+      )}
     </View>
   );
 }
@@ -78,11 +150,16 @@ export function CatalogDetailScreen({
 function ArtistContent({
   artist,
   onOpen,
+  onShare,
+  onTrackOptions,
 }: {
   artist: ArtistDetail;
   onOpen: Props['onOpen'];
+  onShare: () => void;
+  onTrackOptions: (track: CatalogOptionTrack) => void;
 }) {
   const { data, toggle } = useLocalLibrary();
+  const toast = useToast();
   const [allTracks, setAllTracks] = useState(false);
   const tracks = allTracks ? artist.popular : artist.popular.slice(0, 3);
   return (
@@ -129,7 +206,7 @@ function ArtistContent({
         </View>
       </View>
       <DetailActions
-        onShare={() => shareCatalogue(artist.name)}
+        onShare={onShare}
         favorite={data.artists.includes(artist.name)}
         onFavorite={() => toggle('artists', artist.name)}
       />
@@ -167,6 +244,7 @@ function ArtistContent({
                 name={`Options for ${track.title}`}
                 image={require('../../home/assets/more-row.png')}
                 size={20}
+                onPress={() => onTrackOptions(track)}
               />
             </View>
           ))}
@@ -199,13 +277,21 @@ function ArtistContent({
                     style={styles.albumTileImage}
                     accessible={false}
                   />
-                  <View style={styles.tilePlay} pointerEvents="none">
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Play ${album.title}`}
+                    onPress={event => {
+                      event.stopPropagation();
+                      toast.defer('Catalogue playback');
+                    }}
+                    style={styles.tilePlay}
+                  >
                     <Image
                       source={require('../../home/assets/play.png')}
                       style={styles.tilePlayIcon}
                       accessible={false}
                     />
-                  </View>
+                  </Pressable>
                 </View>
                 <Text style={detailType.strong} numberOfLines={1}>
                   {album.title}
@@ -237,11 +323,17 @@ function AlbumContent({
   topInset,
   premium,
   onOpen,
+  onShare,
+  onOptions,
+  onTrackOptions,
 }: {
   album: AlbumDetail;
   topInset: number;
   premium: boolean;
   onOpen: Props['onOpen'];
+  onShare: () => void;
+  onOptions: () => void;
+  onTrackOptions: (track: CatalogOptionTrack) => void;
 }) {
   const { data, toggle } = useLocalLibrary();
   const current = useActiveTrack();
@@ -304,7 +396,8 @@ function AlbumContent({
       </View>
       <DetailActions
         album
-        onShare={() => shareCatalogue(album.title, album.subtitle)}
+        onShare={onShare}
+        onOptions={onOptions}
         favorite={data.albums.includes(album.title)}
         onFavorite={() => toggle('albums', album.title)}
         saved={data.saved.includes(album.title)}
@@ -358,6 +451,13 @@ function AlbumContent({
                   name={`Options for ${track.title}`}
                   image={require('../assets/track-more.png')}
                   size={20}
+                  onPress={() =>
+                    onTrackOptions({
+                      title: track.title,
+                      subtitle: album.subtitle,
+                      artwork: album.artwork,
+                    })
+                  }
                 />
               </View>
             );

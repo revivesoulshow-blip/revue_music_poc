@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
+import { useToast } from '../../../components/Toast';
 import {
   Image,
   Pressable,
@@ -24,6 +26,7 @@ export function FeaturedRelease({
   onOpen: () => void;
   dimmed?: boolean;
 }) {
+  const toast = useToast();
   return (
     <View style={[styles.hero, dimmed && styles.dimmed]}>
       <CoverBackdrop
@@ -49,11 +52,10 @@ export function FeaturedRelease({
         <Text style={type.title}>{featuredRelease.title}</Text>
         <Text style={type.callout}>{featuredRelease.subtitle}</Text>
       </Pressable>
-      <View
-        accessible
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Play ${featuredRelease.title}`}
-        accessibilityState={{ disabled: true }}
+        onPress={() => toast.defer('Catalogue playback')}
         style={[styles.disc, styles.heroDisc]}
       >
         <Image
@@ -61,7 +63,7 @@ export function FeaturedRelease({
           style={styles.icon20}
           accessible={false}
         />
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -121,8 +123,13 @@ export function CoverCarousel({
   onSeeAll?: () => void;
   dimmed?: boolean;
 }) {
+  const toast = useToast();
+  const featured = () => toast.defer('Featured playlists');
   return (
-    <Section title={title} onSeeAll={onSeeAll}>
+    <Section
+      title={title}
+      onSeeAll={onSeeAll ?? (playlist ? featured : undefined)}
+    >
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -133,10 +140,11 @@ export function CoverCarousel({
           <Pressable
             key={item.title}
             style={styles.album}
-            accessibilityRole={onOpen ? 'link' : undefined}
-            accessibilityLabel={onOpen ? `Open album ${item.title}` : undefined}
-            onPress={onOpen ? () => onOpen(item) : undefined}
-            disabled={!onOpen}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${playlist ? 'playlist' : 'album'} ${
+              item.title
+            }`}
+            onPress={onOpen ? () => onOpen(item) : featured}
           >
             <View style={styles.cover}>
               <Image
@@ -144,11 +152,15 @@ export function CoverCarousel({
                 style={styles.backdrop}
                 accessible={false}
               />
-              <View
-                accessible
+              <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Play ${item.title}`}
-                accessibilityState={{ disabled: true }}
+                onPress={event => {
+                  event.stopPropagation();
+                  toast.defer(
+                    playlist ? 'Featured playlists' : 'Catalogue playback',
+                  );
+                }}
                 style={[styles.disc, styles.coverDisc]}
               >
                 <Image
@@ -160,7 +172,7 @@ export function CoverCarousel({
                   style={playlist ? styles.icon18 : styles.icon20}
                   accessible={false}
                 />
-              </View>
+              </Pressable>
             </View>
             <View style={styles.metadata}>
               <Text numberOfLines={1} style={type.strong}>
@@ -216,6 +228,7 @@ export function PopularTracks({
   premium: boolean;
   onSeeAll: () => void;
 }) {
+  const [options, setOptions] = useState<Cover>();
   return (
     <Section title="Popular Tracks" onSeeAll={onSeeAll}>
       <View style={styles.trackList}>
@@ -244,11 +257,10 @@ export function PopularTracks({
                 <Text style={type.overline}>PREMIUM</Text>
               </View>
             )}
-            <View
-              accessible
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel={`More options for ${track.title}`}
-              accessibilityState={{ disabled: true }}
+              onPress={() => setOptions(track)}
               style={styles.more}
             >
               <Image
@@ -256,10 +268,16 @@ export function PopularTracks({
                 style={styles.icon20}
                 accessible={false}
               />
-            </View>
+            </Pressable>
           </View>
         ))}
       </View>
+      {options && (
+        <CatalogTrackOptions
+          track={options}
+          onClose={() => setOptions(undefined)}
+        />
+      )}
     </Section>
   );
 }

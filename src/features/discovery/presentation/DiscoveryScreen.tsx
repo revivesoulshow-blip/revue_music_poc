@@ -1,6 +1,7 @@
+import { useToast } from '../../../components/Toast';
+import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { useState, type ReactNode } from 'react';
 import {
-  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -21,13 +22,8 @@ import {
 import type { Cover } from '../../../catalog/previewCatalog';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
-import {
-  DetailIcon,
-  shareCatalogue,
-} from '../../catalogDetails/presentation/DetailControls';
+import { DetailIcon } from '../../catalogDetails/presentation/DetailControls';
 import { type } from '../../home/presentation/homeStyles';
-import { useLocalLibrary } from '../../library/LocalLibrary';
-import { previewSongId } from '../../library/libraryData';
 import type { BrowseRoute, DiscoveryRoute } from '../discoveryRoutes';
 
 type Props = {
@@ -157,6 +153,8 @@ function GenrePage({
 }) {
   const content = discoverySections(genre.title);
 
+  const toast = useToast();
+  const featured = () => toast.defer('Featured playlists');
   return (
     <>
       <View style={styles.hero}>
@@ -187,6 +185,7 @@ function GenrePage({
             name={`Shuffle ${genre.title}`}
             image={require('../../catalogDetails/assets/shuffle.png')}
             size={24}
+            onPress={() => toast.defer('Catalogue playback')}
           />
           <PlayDisc title={genre.title} large />
         </View>
@@ -204,8 +203,12 @@ function GenrePage({
         </Section>
       ) : null}
       {content?.playlist && (
-        <Section title="Featured playlist" unavailable>
-          <View style={styles.playlist}>
+        <Section title="Featured playlist" onSeeAll={featured}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={featured}
+            style={styles.playlist}
+          >
             <CoverBackdrop
               artwork={genre.artwork}
               stops={[
@@ -219,7 +222,7 @@ function GenrePage({
             <Text style={type.caption}>
               {content.playlist.subtitle.replace('Playlist · ', '')}
             </Text>
-          </View>
+          </Pressable>
         </Section>
       )}
       {content?.popular.length ? (
@@ -243,12 +246,10 @@ function Section({
   title,
   children,
   onSeeAll,
-  unavailable,
 }: {
   title: string;
   children: ReactNode;
   onSeeAll?: () => void;
-  unavailable?: boolean;
 }) {
   return (
     <View style={styles.section}>
@@ -256,12 +257,10 @@ function Section({
         <Text accessibilityRole="header" style={[type.section, styles.fluid]}>
           {title}
         </Text>
-        {(onSeeAll || unavailable) && (
+        {onSeeAll && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`See all ${title.toLowerCase()}`}
-            accessibilityState={{ disabled: unavailable }}
-            disabled={unavailable}
             hitSlop={8}
             onPress={onSeeAll}
             style={styles.seeAll}
@@ -378,12 +377,15 @@ function ReleaseGrid({
 }
 
 function PlayDisc({ title, large }: { title: string; large?: boolean }) {
+  const toast = useToast();
   return (
-    <View
-      accessible
+    <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Play ${title}`}
-      accessibilityState={{ disabled: true }}
+      onPress={event => {
+        event.stopPropagation();
+        toast.defer('Catalogue playback');
+      }}
       style={[styles.disc, large && styles.largeDisc]}
     >
       <Image
@@ -395,7 +397,7 @@ function PlayDisc({ title, large }: { title: string; large?: boolean }) {
         style={large ? styles.playLarge : styles.playSmall}
         accessible={false}
       />
-    </View>
+    </Pressable>
   );
 }
 
@@ -419,23 +421,7 @@ function PopularTracks({ genre }: { genre?: string }) {
 }
 
 function TrackList({ tracks, ranked }: { tracks: Cover[]; ranked?: boolean }) {
-  const library = useLocalLibrary();
-
-  function showOptions(track: Cover) {
-    const id = previewSongId(track.title);
-    const favorite = library.data.songs.includes(id);
-    Alert.alert(track.title, track.subtitle, [
-      {
-        text: favorite ? 'Remove from Favorites' : 'Add to Favorites',
-        onPress: () => library.toggle('songs', id),
-      },
-      {
-        text: 'Share',
-        onPress: () => shareCatalogue(track.title, track.subtitle),
-      },
-      { text: 'Cancel', style: 'cancel' },
-    ]);
-  }
+  const [options, setOptions] = useState<Cover>();
 
   return (
     <View>
@@ -466,10 +452,16 @@ function TrackList({ tracks, ranked }: { tracks: Cover[]; ranked?: boolean }) {
             name={`More options for ${track.title}`}
             image={require('../../catalogDetails/assets/track-more.png')}
             size={20}
-            onPress={() => showOptions(track)}
+            onPress={() => setOptions(track)}
           />
         </View>
       ))}
+      {options && (
+        <CatalogTrackOptions
+          track={options}
+          onClose={() => setOptions(undefined)}
+        />
+      )}
     </View>
   );
 }

@@ -1,5 +1,6 @@
 import {
   addPlaylistSongs,
+  findCatalogueSong,
   findLibrarySongs,
   initialLibrary,
   recentGroup,
@@ -29,6 +30,21 @@ describe('local preview library', () => {
     expect(catalogue.sample).toBeUndefined();
     expect(sample.sample).toBe(sampleTracks[0]);
     expect(sampleForUrl(sample.sample?.audioUrl)?.id).toBe('sample-1');
+  });
+
+  it('resolves album tracks and preserves existing Favorites across case differences', () => {
+    const track = findCatalogueSong('Grace Found Me', 'Marcell Vaughn');
+    expect(track).toMatchObject({
+      title: 'Grace Found Me',
+      artist: 'Marcell Vaughn',
+    });
+    expect(findLibrarySongs([track!.id])).toEqual([track]);
+    expect(findCatalogueSong('Still Standing', 'Marcell Vaughn')?.id).toBe(
+      'preview/STILL STANDING',
+    );
+    expect(findCatalogueSong('Kingdom After Dark', 'YAHRA')?.id).toBe(
+      'preview/KINGDOM AFTER DARK',
+    );
   });
 
   it('groups actual playback dates within the last 30 calendar days', () => {

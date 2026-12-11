@@ -59,6 +59,14 @@ const albums: AlbumDetail[] = newReleases.map(album => {
   return album;
 });
 
+export const albumSongs = albums.flatMap(album =>
+  (album.tracks ?? []).map(track => ({
+    title: track.title,
+    subtitle: album.subtitle,
+    artwork: album.artwork,
+  })),
+);
+
 const key = (text: string) => text.trim().toLowerCase();
 
 export function findAlbum(title: string) {

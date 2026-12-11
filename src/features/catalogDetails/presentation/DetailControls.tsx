@@ -1,20 +1,13 @@
+import { useToast } from '../../../components/Toast';
 import {
-  Alert,
   Image,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   View,
   type ImageSourcePropType,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
-
-export function shareCatalogue(title: string, artist?: string) {
-  Share.share({ message: [title, artist].filter(Boolean).join(' · ') }).catch(
-    () => Alert.alert('Share unavailable', 'Could not open the share sheet.'),
-  );
-}
 
 export const detailType = StyleSheet.create({
   artistTitle: {
@@ -108,12 +101,12 @@ export function DetailBar({
   top,
   album,
   onBack,
-  onShare,
+  onOptions,
 }: {
   top: number;
   album?: boolean;
   onBack: () => void;
-  onShare: () => void;
+  onOptions: () => void;
 }) {
   return (
     <View pointerEvents="box-none" style={[styles.bar, { top }]}>
@@ -124,22 +117,13 @@ export function DetailBar({
         circle
         onPress={onBack}
       />
-      {album ? (
-        <DetailIcon
-          name="Share album"
-          image={require('../../player/assets/option-share.png')}
-          size={22}
-          circle
-          onPress={onShare}
-        />
-      ) : (
-        <DetailIcon
-          name="Artist options"
-          image={require('../../player/assets/more.png')}
-          size={22}
-          circle
-        />
-      )}
+      <DetailIcon
+        name={album ? 'Album options' : 'Artist options'}
+        image={require('../../player/assets/more.png')}
+        size={22}
+        circle
+        onPress={onOptions}
+      />
     </View>
   );
 }
@@ -147,6 +131,7 @@ export function DetailBar({
 export function DetailActions({
   album,
   onShare,
+  onOptions,
   favorite,
   onFavorite,
   saved,
@@ -154,11 +139,14 @@ export function DetailActions({
 }: {
   album?: boolean;
   onShare: () => void;
+  onOptions?: () => void;
   favorite: boolean;
   onFavorite: () => void;
   saved?: boolean;
   onSave?: () => void;
 }) {
+  const toast = useToast();
+  const play = () => toast.defer('Catalogue playback');
   const heart = favorite
     ? require('../assets/heart-solid.png')
     : require('../assets/heart-outline.png');
@@ -184,6 +172,7 @@ export function DetailActions({
             name="Album options"
             image={require('../../player/assets/more.png')}
             size={22}
+            onPress={onOptions}
           />
         </>
       ) : (
@@ -224,12 +213,12 @@ export function DetailActions({
         name="Shuffle"
         image={require('../assets/shuffle.png')}
         size={24}
+        onPress={play}
       />
-      <View
-        accessible
+      <Pressable
         accessibilityRole="button"
         accessibilityLabel="Play"
-        accessibilityState={{ disabled: true }}
+        onPress={play}
         style={styles.play}
       >
         <Image
@@ -237,7 +226,7 @@ export function DetailActions({
           style={styles.playIcon}
           accessible={false}
         />
-      </View>
+      </Pressable>
     </View>
   );
 }

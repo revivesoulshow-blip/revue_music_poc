@@ -7,6 +7,7 @@ import {
   releases,
 } from '../../catalog/previewCatalog';
 import { giveUsYahshua } from '../../catalog/discoveryCatalog';
+import { albumSongs } from '../catalogDetails/catalogDetails';
 import { sampleTracks } from '../../data/sampleSource';
 import type { RsmTrack } from '../../data/types';
 
@@ -29,14 +30,18 @@ export type LocalLibrary = {
 
 export const previewSongId = (title: string) => `preview/${title}`;
 
-export const librarySongs: LibrarySong[] = [
-  ...[
-    ...popularTracks,
-    releases[0],
-    releases[2],
-    releases[3],
-    giveUsYahshua,
-  ].map(track => ({
+const songKey = (title: string, artist: string) =>
+  JSON.stringify([title.trim().toLowerCase(), artist.trim().toLowerCase()]);
+
+const catalogueSongs = new Map<string, LibrarySong>();
+for (const track of [
+  ...popularTracks,
+  releases[0],
+  releases[2],
+  releases[3],
+  giveUsYahshua,
+]) {
+  catalogueSongs.set(songKey(track.title, track.subtitle), {
     id: previewSongId(track.title),
     title:
       track.title === featuredRelease.title.toUpperCase()
@@ -44,7 +49,25 @@ export const librarySongs: LibrarySong[] = [
         : track.title,
     artist: track.subtitle,
     artwork: track.artwork,
-  })),
+  });
+}
+for (const track of albumSongs) {
+  const key = songKey(track.title, track.subtitle);
+  if (!catalogueSongs.has(key)) {
+    catalogueSongs.set(key, {
+      id: `album-track/${key}`,
+      title: track.title,
+      artist: track.subtitle,
+      artwork: track.artwork,
+    });
+  }
+}
+
+export const findCatalogueSong = (title: string, artist: string) =>
+  catalogueSongs.get(songKey(title, artist));
+
+export const librarySongs: LibrarySong[] = [
+  ...catalogueSongs.values(),
   ...sampleTracks.map(sample => ({
     id: sample.id,
     title: sample.title,
