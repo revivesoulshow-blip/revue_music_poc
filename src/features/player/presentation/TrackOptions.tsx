@@ -17,6 +17,8 @@ type Props = {
   onClose: () => void;
   onAppend: () => void;
   onAddToPlaylist?: () => void;
+  onArtist: () => void;
+  onAlbum: () => void;
   onShare: () => void;
   favorite: boolean;
   onFavorite?: () => void;
@@ -28,6 +30,8 @@ export function TrackOptions({
   onClose,
   onAppend,
   onAddToPlaylist,
+  onArtist,
+  onAlbum,
   onShare,
   favorite,
   onFavorite,
@@ -49,8 +53,16 @@ export function TrackOptions({
       icon: require('../assets/option-queue.png'),
       action: onAppend,
     },
-    { title: 'Go to artist', icon: require('../assets/option-artist.png') },
-    { title: 'Go to album', icon: require('../assets/option-album.png') },
+    {
+      title: 'Go to artist',
+      icon: require('../assets/option-artist.png'),
+      action: onArtist,
+    },
+    {
+      title: 'Go to album',
+      icon: require('../assets/option-album.png'),
+      action: onAlbum,
+    },
     {
       title: 'Share',
       icon: require('../assets/option-share.png'),

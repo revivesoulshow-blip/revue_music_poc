@@ -4,7 +4,7 @@ import {
   Image,
   Modal,
   ScrollView,
-  Share,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -27,6 +27,7 @@ import TrackPlayer, {
 import { StatusBanner } from '../../states/presentation/StatusBanner';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { featuredRelease } from '../../../catalog/previewCatalog';
+import { Toast, useToast } from '../../../components/Toast';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
 import { usePlayerQueue } from '../usePlayerQueue';
@@ -72,6 +73,7 @@ export function PlayerFlow({
   >('player');
   const [notice, setNotice] = useState<Notice>();
   const [playlistSong, setPlaylistSong] = useState<LibrarySong>();
+  const toast = useToast();
   const track = useActiveTrack();
   const playback = usePlaybackState();
   const [previewDismissed, setPreviewDismissed] = useState(false);
@@ -122,14 +124,11 @@ export function PlayerFlow({
     else navigate('player');
   };
 
-  const shareTrack = () => {
-    if (!track) return;
+  const deferAction = (feature: string) => {
     navigate('player');
-    const text = [track.title, track.artist].filter(Boolean).join(' · ');
-    Share.share({ message: text }).catch(() =>
-      showError('Could not open Share.'),
-    );
+    toast.defer(feature);
   };
+  const shareTrack = () => deferAction('Sharing');
 
   const appendTrack = async () => {
     if (!track) return;
@@ -326,11 +325,11 @@ export function PlayerFlow({
               />
             )}
             <View style={[styles.footer, { paddingBottom: bottom + 5 }]}>
-              <View
-                accessible
+              <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled: true }}
                 accessibilityLabel="Audio output"
+                disabled={!!designPreview}
+                onPress={() => deferAction('Audio output selection')}
                 style={styles.output}
               >
                 <Image
@@ -341,7 +340,7 @@ export function PlayerFlow({
                 <Text style={[playerType.caption, styles.outputLabel]}>
                   Audio output
                 </Text>
-              </View>
+              </Pressable>
               <IconButton
                 label="Share"
                 artwork={require('../assets/share.png')}
@@ -392,11 +391,14 @@ export function PlayerFlow({
                   }
                 : undefined
             }
+            onArtist={() => deferAction('Artist links')}
+            onAlbum={() => deferAction('Album links')}
             onShare={shareTrack}
             favorite={favorite}
             onFavorite={onFavorite}
           />
         )}
+        <Toast bottom={bottom + 66} />
       </View>
     </Modal>
   );
