@@ -56,7 +56,7 @@ src/
 ```
 
 Native config:
-- iOS: `UIBackgroundModes = [audio]` in `ios/ReviveSoul/Info.plist`; bundle id `com.revivesoulmusic.app`
+- iOS: `UIBackgroundModes = [audio]` in `ios/ReviveSoul/Info.plist`; bundle id `com.fusionwave.revivesoul`
 - Android: the track player library adds the `mediaPlayback` foreground service and permissions; applicationId `com.revivesoulmusic.app`
 
 ## Milestone 1 acceptance checklist
