@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/Toast';
 import { useEffect, useState } from 'react';
 import {
   Alert,
@@ -5,7 +6,6 @@ import {
   Image,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Switch,
   Text,
@@ -22,12 +22,7 @@ import {
   type ProfilePage,
 } from '../profileModel';
 import { useAutoplayPreference } from '../useAutoplayPreference';
-import {
-  DeleteAccountSheet,
-  MembershipPage,
-  PasswordPage,
-  PersonalDetails,
-} from './AccountPages';
+import { MembershipPage, PasswordPage, PersonalDetails } from './AccountPages';
 import {
   MembershipMark,
   ProfileAvatar,
@@ -59,10 +54,8 @@ export function ProfileScreen({
   onSignOut,
   onChangePassword,
 }: Props) {
-  const [deleteOpen, setDeleteOpen] = useState(false);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const premium = membership === 'premium';
 
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -115,7 +108,6 @@ export function ProfileScreen({
             membership={membership}
             onNavigate={onNavigate}
             onSignOut={signingOut ? undefined : confirmSignOut}
-            onDelete={() => setDeleteOpen(true)}
           />
         )}
         {page === 'membership' && (
@@ -132,13 +124,6 @@ export function ProfileScreen({
           />
         )}
       </ScrollView>
-      {deleteOpen && (
-        <DeleteAccountSheet
-          bottom={bottom}
-          premium={premium}
-          onClose={() => setDeleteOpen(false)}
-        />
-      )}
     </View>
   );
 }
@@ -148,16 +133,15 @@ function Overview({
   membership,
   onNavigate,
   onSignOut,
-  onDelete,
 }: {
   member: AuthMember;
   membership: MembershipState;
   onNavigate: Props['onNavigate'];
   onSignOut?: () => void;
-  onDelete: () => void;
 }) {
   const { data } = useLocalLibrary();
   const autoplay = useAutoplayPreference();
+  const toast = useToast();
   const premium = membership === 'premium';
   const title = premium
     ? 'Premium · Active'
@@ -278,19 +262,25 @@ function Overview({
         <SettingsRow
           label="Help & support"
           icon={require('../assets/support.png')}
+          onPress={() => toast.defer('In-app help')}
           access="external"
         />
         <SettingsRow
           label="Share Revive Soul Music"
           icon={require('../assets/share.png')}
-          onPress={() =>
-            Share.share({
-              message: 'Revive Soul Music · https://revivesoulmusic.com',
-            }).catch(() => Alert.alert('Share unavailable'))
-          }
+          onPress={() => toast.defer('Sharing')}
         />
-        <SettingsRow label="Terms of Service" access="external" />
-        <SettingsRow label="Privacy Policy" access="external" last />
+        <SettingsRow
+          label="Terms of Service"
+          access="external"
+          onPress={() => toast.defer('Terms of Service')}
+        />
+        <SettingsRow
+          label="Privacy Policy"
+          access="external"
+          onPress={() => toast.defer('Privacy Policy')}
+          last
+        />
       </SettingsGroup>
       <SettingsGroup>
         <SettingsRow
@@ -301,7 +291,7 @@ function Overview({
         <SettingsRow
           label="Delete account"
           icon={require('../assets/delete.png')}
-          onPress={onDelete}
+          onPress={() => toast.defer('Account deletion')}
           dangerous
           last
         />

@@ -1,8 +1,8 @@
+import { useToast } from '../../../components/Toast';
 import { useEffect, useState } from 'react';
 import {
   Image,
   Keyboard,
-  Modal,
   Pressable,
   StyleSheet,
   Text,
@@ -32,39 +32,32 @@ export function PersonalDetails({
   member: AuthMember;
   onBack: () => void;
 }) {
+  const toast = useToast();
+  const changePhoto = () => toast.defer('Profile photo editing');
   return (
     <>
-      <ProfileHeader
-        title="Personal details"
-        onBack={onBack}
-        right={
-          <Text
-            accessibilityRole="button"
-            accessibilityState={{ disabled: true }}
-            style={[profileType.strong, profileType.muted]}
-          >
-            Save
-          </Text>
-        }
-      />
+      <ProfileHeader title="Personal details" onBack={onBack} />
       <View style={styles.details}>
         <View style={styles.avatarWrap}>
           <ProfileAvatar initials={memberInitials(member)} premium large />
-          <View style={styles.cameraBubble}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Change profile photo"
+            onPress={changePhoto}
+            style={styles.cameraBubble}
+          >
             <Image
               source={require('../assets/camera.png')}
               style={styles.camera}
               accessible={false}
             />
-          </View>
+          </Pressable>
         </View>
-        <Text
-          accessibilityRole="button"
-          accessibilityState={{ disabled: true }}
-          style={[profileType.strong, profileType.amber]}
-        >
-          Change photo
-        </Text>
+        <Pressable accessibilityRole="button" onPress={changePhoto} hitSlop={8}>
+          <Text style={[profileType.strong, profileType.amber]}>
+            Change photo
+          </Text>
+        </Pressable>
         <View style={styles.fields}>
           <Text style={profileType.callout}>Full name</Text>
           <View style={styles.field}>
@@ -353,74 +346,6 @@ export function MembershipPage({
   );
 }
 
-export function DeleteAccountSheet({
-  bottom,
-  premium,
-  onClose,
-}: {
-  bottom: number;
-  premium: boolean;
-  onClose: () => void;
-}) {
-  return (
-    <Modal transparent visible animationType="fade" onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Close account deletion"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-        <View
-          accessibilityViewIsModal
-          style={[styles.sheet, { paddingBottom: bottom + 6 }]}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.deleteIcon}>
-            <Image
-              source={require('../assets/delete-sheet.png')}
-              style={styles.deleteGlyph}
-              accessible={false}
-            />
-          </View>
-          <Text
-            accessibilityRole="header"
-            style={[profileType.heading, styles.center]}
-          >
-            Delete your account?
-          </Text>
-          <Text style={[profileType.body, profileType.muted, styles.center]}>
-            This permanently deletes your account, playlists, favorites, likes,
-            follows and listening history. This can’t be undone.
-          </Text>
-          {premium && (
-            <View style={styles.deleteNote}>
-              <Image
-                source={require('../assets/sparkles-note.png')}
-                style={styles.noteIcon}
-                accessible={false}
-              />
-              <Text style={[profileType.caption, styles.fieldText]}>
-                If your subscription can’t be cancelled, your account won’t be
-                deleted.
-              </Text>
-            </View>
-          )}
-          <Text style={[profileType.caption, styles.center]}>
-            Account deletion is unavailable in this build.
-          </Text>
-          <ProfileButton label="Delete account" flavor="danger" disabled />
-          <ProfileButton
-            label="Keep my account"
-            flavor="secondary"
-            onPress={onClose}
-          />
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   details: {
     alignItems: 'center',
@@ -528,48 +453,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  sheet: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 10,
-    paddingHorizontal: 24,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-    gap: 10,
-  },
-  grabber: {
-    alignSelf: 'center',
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#63636b',
-    marginBottom: 12,
-  },
-  deleteIcon: {
-    alignSelf: 'center',
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: 'rgba(239,68,68,0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
-  },
-  deleteGlyph: { width: 30, height: 30 },
-  center: { textAlign: 'center' },
-  deleteNote: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    padding: 12,
-    gap: 10,
-    backgroundColor: colors.elevated,
-    borderRadius: radius.lg,
-  },
-  noteIcon: { width: 16, height: 16 },
 });
