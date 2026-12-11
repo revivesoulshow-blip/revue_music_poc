@@ -1,11 +1,17 @@
 package com.revivesoulmusic.app
 
+import android.os.Bundle
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate
 import com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled
 import com.facebook.react.defaults.DefaultReactActivityDelegate
 
 class MainActivity : ReactActivity() {
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    KeyboardInsets.install(window)
+  }
 
   /**
    * Returns the name of the main component registered from JavaScript. This is used to schedule
