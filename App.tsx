@@ -10,6 +10,7 @@ import type { PlayerDesignPreview } from './src/features/player/presentation/Pre
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
+import { Toast, ToastProvider } from './src/components/Toast';
 import { changeBase44Password, signOutBase44 } from './src/data/base44Source';
 import { resetPlaybackSession } from './src/player/setup';
 import {
@@ -98,27 +99,32 @@ function App() {
       <StatusBar barStyle="light-content" />
       {entry.screen === 'restoring' && <LaunchScreen />}
       {entry.screen === 'auth' && (
-        <AuthFlow
-          gateway={base44AuthGateway}
-          onSignedIn={member => setEntry({ screen: 'home', member })}
-          previewRecovery={__DEV__}
-        />
+        <ToastProvider>
+          <AuthFlow
+            gateway={base44AuthGateway}
+            onSignedIn={member => setEntry({ screen: 'home', member })}
+            previewRecovery={__DEV__}
+          />
+          <Toast bottom={48} />
+        </ToastProvider>
       )}
       {entry.screen === 'home' && (
-        <LocalLibraryProvider>
-          <BrowseHomeScreen
-            member={entry.member}
-            membership={entry.membershipPreview ?? 'unknown'}
-            playerPreview={entry.playerPreview}
-            onSignOut={signOut}
-            onChangePassword={
-              memberId
-                ? (current, next) =>
-                    changeBase44Password(memberId, current, next)
-                : undefined
-            }
-          />
-        </LocalLibraryProvider>
+        <ToastProvider>
+          <LocalLibraryProvider>
+            <BrowseHomeScreen
+              member={entry.member}
+              membership={entry.membershipPreview ?? 'unknown'}
+              playerPreview={entry.playerPreview}
+              onSignOut={signOut}
+              onChangePassword={
+                memberId
+                  ? (current, next) =>
+                      changeBase44Password(memberId, current, next)
+                  : undefined
+              }
+            />
+          </LocalLibraryProvider>
+        </ToastProvider>
       )}
       {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>

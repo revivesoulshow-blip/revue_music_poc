@@ -1,3 +1,4 @@
+import { Toast } from '../../../components/Toast';
 import {
   useCallback,
   useEffect,
@@ -331,6 +332,11 @@ export function BrowseHomeScreen({
             onOpenPlayer={() => setPlayerMode('live')}
           />
         )}
+      {!playerMode && (
+        <Toast
+          bottom={insets.bottom + (tab === 'Profile' && profileForm ? 16 : 148)}
+        />
+      )}
       {playerMode && (
         <PlayerFlow
           key={playerMode}
