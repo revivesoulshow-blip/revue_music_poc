@@ -1,0 +1,305 @@
+import * as Player from 'react-native-track-player';
+import { signInBase44, signOutBase44 } from '../src/data/base44Source';
+import { AudioRefused } from '../src/data/signedAudio';
+import {
+  limitPreviewRepeat,
+  onPlaying,
+  onTrackSkipped,
+  playCatalogue,
+  queueCopy,
+  recoverPlayback,
+  resume,
+} from '../src/player/cataloguePlayback';
+import { skip } from '../src/player/controls';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest'),
+);
+jest.mock('../src/player/sessionLog', () => ({
+  sessionLog: { add: jest.fn(), hydrate: async () => {} },
+}));
+
+const fake = Player as unknown as {
+  __reset: () => void;
+  __player: () => {
+    queue: Player.Track[];
+    active: number;
+    state: Player.State;
+    repeat: Player.RepeatMode;
+    playWhenReady: boolean;
+    progress: { position: number; duration: number; buffered: number };
+    loaded: string[];
+    seeks: number[];
+  };
+};
+const player = () => fake.__player();
+const fetchMock = jest.spyOn(globalThis, 'fetch');
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status });
+
+type Call = { name: string; body: Record<string, unknown> };
+let calls: Call[];
+let answers: Record<string, () => Response>;
+let links: number;
+let now: number;
+let test = 0;
+
+const named = (name: string) => calls.filter(call => call.name === name);
+// Ids differ per test because refusals are remembered for a while.
+const id = (name: string) => `${name}-${test}`;
+const track = (name: string, premium = false) => ({
+  id: id(name),
+  title: name,
+  artist: 'ASA',
+  premium,
+});
+const ids = () => player().queue.map(item => item.catalogueId);
+const preview = () =>
+  json(200, {
+    url: `https://audio.test/preview-${++links}`,
+    is_signed: true,
+    is_preview: true,
+    preview_seconds: 30,
+    premium_required: true,
+  });
+const refused = () =>
+  json(404, { error: 'No separate preview', code: 'preview_unavailable' });
+
+async function signIn(premium: boolean) {
+  fetchMock.mockImplementationOnce(async () =>
+    json(200, {
+      access_token: 'test-session',
+      user: { id: 'm1', is_premium: premium },
+    }),
+  );
+  await signInBase44('listener@example.com', 'test password');
+}
+
+beforeEach(async () => {
+  test += 1;
+  fake.__reset();
+  calls = [];
+  answers = {};
+  links = 0;
+  now = 1_800_000_000_000;
+  jest.spyOn(Date, 'now').mockImplementation(() => now);
+  fetchMock.mockImplementation(async (url, init) => {
+    const name = String(url).split('/functions/')[1];
+    const body = JSON.parse(String(init?.body));
+    calls.push({ name, body });
+    return (
+      answers[body.track_id]?.() ??
+      json(200, {
+        url: `https://audio.test/full-${++links}`,
+        is_signed: true,
+        is_preview: false,
+      })
+    );
+  });
+  await signIn(false);
+});
+afterEach(() => signOutBase44());
+afterAll(() => jest.restoreAllMocks());
+
+it('asks for a link only for the track that starts', async () => {
+  await playCatalogue([track('a'), track('b'), track('c')], { start: 1 });
+
+  expect(calls).toEqual([
+    { name: 'getSignedAudioUrl', body: { track_id: id('b') } },
+  ]);
+  expect(ids()).toEqual([id('a'), id('b'), id('c')]);
+  expect(player().active).toBe(1);
+  // No placeholder ever reached the player.
+  expect(player().loaded).toEqual(['https://audio.test/full-1']);
+  expect(player().playWhenReady).toBe(true);
+});
+
+it('records one stream per full play, not on resume or seek', async () => {
+  await playCatalogue([track('a'), track('b')]);
+  expect(named('recordArtistStream')).toHaveLength(0);
+
+  await onPlaying(1, 200);
+  await onPlaying(2, 200);
+  await resume();
+  await onPlaying(0.5, 200);
+  expect(named('recordArtistStream')).toEqual([
+    { name: 'recordArtistStream', body: { track_id: id('a') } },
+  ]);
+
+  await skip('next');
+  await onPlaying(1, 200);
+  expect(named('recordArtistStream').map(call => call.body)).toEqual([
+    { track_id: id('a') },
+    { track_id: id('b') },
+  ]);
+});
+
+it('keeps playing when recording a stream fails', async () => {
+  await playCatalogue([track('a')]);
+  answers[id('a')] = () => json(500, { error: 'down' });
+  await onPlaying(1, 200);
+  await onPlaying(2, 200);
+  expect(named('recordArtistStream')).toHaveLength(1);
+  expect(player().playWhenReady).toBe(true);
+});
+
+it('asks for a preview of a Premium track and never credits it', async () => {
+  answers[id('p')] = preview;
+  await playCatalogue([track('p', true)], { start: 0 });
+  await onPlaying(1, 30);
+
+  expect(calls).toEqual([
+    {
+      name: 'getSignedAudioUrl',
+      body: { track_id: id('p'), want_preview: true },
+    },
+  ]);
+  expect(player().queue[0]).toMatchObject({
+    isPreview: true,
+    previewSeconds: 30,
+  });
+});
+
+it('gives Premium members the full track', async () => {
+  await signIn(true);
+  await playCatalogue([track('p', true)], { start: 0 });
+  expect(calls[0].body).toEqual({ track_id: id('p') });
+  expect(player().queue[0].isPreview).toBe(false);
+});
+
+it('does not let a preview repeat', async () => {
+  answers[id('p')] = preview;
+  await playCatalogue([track('p', true)]);
+  for (const mode of [Player.RepeatMode.Track, Player.RepeatMode.Queue]) {
+    player().repeat = mode;
+    await limitPreviewRepeat();
+    expect(player().repeat).toBe(Player.RepeatMode.Off);
+  }
+});
+
+it('tells the caller when the chosen track is refused, and asks once', async () => {
+  answers[id('p')] = refused;
+  const start = () => playCatalogue([track('p', true)], { start: 0 });
+  await expect(start()).rejects.toMatchObject({ reason: 'premium' });
+  await expect(start()).rejects.toBeInstanceOf(AudioRefused);
+  expect(calls).toHaveLength(1);
+  expect(player().queue).toEqual([]);
+});
+
+it('separates missing audio from a Premium refusal', async () => {
+  answers[id('a')] = () =>
+    json(404, { error: 'No audio available for this track' });
+  await expect(playCatalogue([track('a')])).rejects.toMatchObject({
+    reason: 'unavailable',
+  });
+});
+
+it('starts an album at the first playable track', async () => {
+  answers[id('p')] = refused;
+  await playCatalogue([track('p', true), track('b')]);
+  expect(ids()).toEqual([id('b')]);
+});
+
+it('prepares the next track near the end and drops refused ones', async () => {
+  const skipped: string[] = [];
+  const stop = onTrackSkipped(notice => skipped.push(notice.title));
+  answers[id('p')] = refused;
+  await playCatalogue([track('a'), track('p', true), track('c')]);
+
+  await onPlaying(100, 200);
+  expect(named('getSignedAudioUrl')).toHaveLength(1);
+
+  await onPlaying(185, 200);
+  expect(ids()).toEqual([id('a'), id('c')]);
+  expect(skipped).toEqual(['p']);
+  expect(player().queue[1].resolved).toBe(true);
+  expect(player().active).toBe(0);
+
+  // The next track already has its link.
+  const before = named('getSignedAudioUrl').length;
+  await skip('next');
+  expect(named('getSignedAudioUrl')).toHaveLength(before);
+  expect(player().loaded.join()).not.toContain('unresolved');
+  stop();
+});
+
+it('gets a link when playback runs into a track without one', async () => {
+  await playCatalogue([track('a'), track('b')]);
+  await Player.default.skipToNext();
+  player().state = Player.State.Error;
+
+  expect(await recoverPlayback()).toBe(true);
+  expect(player().loaded[2]).toBe('https://audio.test/full-2');
+});
+
+it('continues at the same position after a long pause', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(75, 200);
+  player().playWhenReady = false;
+  player().progress = { position: 75, duration: 200, buffered: 120 };
+
+  now += 5 * 60_000;
+  await resume();
+  expect(named('getSignedAudioUrl')).toHaveLength(1);
+
+  now += 6 * 60_000;
+  await resume();
+  expect(named('getSignedAudioUrl')).toHaveLength(2);
+  expect(player().seeks).toEqual([75]);
+  expect(player().playWhenReady).toBe(true);
+  // Still the same play.
+  await onPlaying(76, 200);
+  expect(named('recordArtistStream')).toHaveLength(1);
+});
+
+it('keeps buffered audio when a new link cannot be fetched', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(75, 200);
+  player().playWhenReady = false;
+  now += 11 * 60_000;
+  answers[id('a')] = () => json(500, { error: 'down' });
+  await resume();
+  expect(player().playWhenReady).toBe(true);
+  expect(player().loaded).toHaveLength(1);
+});
+
+it('retries a failing track once with a new link', async () => {
+  await playCatalogue([track('a')]);
+  player().state = Player.State.Error;
+  expect(await recoverPlayback()).toBe(true);
+  expect(await recoverPlayback()).toBe(false);
+  expect(named('getSignedAudioUrl')).toHaveLength(2);
+});
+
+it('counts playing a finished track again as a new play', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(1, 200);
+  player().state = Player.State.Ended;
+  await resume();
+  await onPlaying(1, 200);
+  expect(named('recordArtistStream')).toHaveLength(2);
+  expect(player().seeks).toEqual([0]);
+});
+
+it('lets the latest tap win', async () => {
+  let release = () => {};
+  const held = new Promise<void>(done => (release = done));
+  const answer = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementationOnce(async (...args) => {
+    await held;
+    return answer(...args);
+  });
+  const slow = playCatalogue([track('slow')]);
+  await playCatalogue([track('b')]);
+  release();
+  expect(await slow).toBe(false);
+  expect(ids()).toEqual([id('b')]);
+});
+
+it('never copies an audio link within the queue', async () => {
+  await playCatalogue([track('a')]);
+  const copy = queueCopy(player().queue[0]);
+  expect(copy.url).not.toContain('audio.test');
+  expect(copy.resolved).toBeUndefined();
+  expect(copy.id).not.toBe(player().queue[0].id);
+});
