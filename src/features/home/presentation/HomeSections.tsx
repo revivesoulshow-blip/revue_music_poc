@@ -11,18 +11,19 @@ import {
 } from 'react-native';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
-import {
-  featuredRelease,
-  genres,
-  popularTracks,
-  type Cover,
-} from '../../../catalog/previewCatalog';
+import type {
+  Cover,
+  GenreTile,
+  TrackCover,
+} from '../../../catalog/catalogTypes';
 import { type } from './homeStyles';
 
 export function FeaturedRelease({
+  release: featuredRelease,
   onOpen,
   dimmed,
 }: {
+  release: Cover;
   onOpen: () => void;
   dimmed?: boolean;
 }) {
@@ -49,8 +50,12 @@ export function FeaturedRelease({
         <Text style={[type.overline, styles.releaseLabel]}>
           NEW RELEASE · ALBUM
         </Text>
-        <Text style={type.title}>{featuredRelease.title}</Text>
-        <Text style={type.callout}>{featuredRelease.subtitle}</Text>
+        <Text numberOfLines={2} style={type.title}>
+          {featuredRelease.title}
+        </Text>
+        <Text numberOfLines={1} style={type.callout}>
+          {featuredRelease.subtitle}
+        </Text>
       </Pressable>
       <Pressable
         accessibilityRole="button"
@@ -138,7 +143,7 @@ export function CoverCarousel({
       >
         {items.map(item => (
           <Pressable
-            key={item.title}
+            key={item.id ?? item.title}
             style={styles.album}
             accessibilityRole="link"
             accessibilityLabel={`Open ${playlist ? 'playlist' : 'album'} ${
@@ -190,20 +195,22 @@ export function CoverCarousel({
 }
 
 export function GenreGrid({
+  genres,
   onSeeAll,
   onOpen,
 }: {
+  genres: GenreTile[];
   onSeeAll: () => void;
-  onOpen: (title: string) => void;
+  onOpen: (genre: GenreTile) => void;
 }) {
   return (
     <Section title="Browse by Genre" onSeeAll={onSeeAll}>
       <View style={styles.genreGrid}>
         {genres.map(genre => (
           <Pressable
-            key={genre.title}
+            key={genre.id ?? genre.title}
             accessibilityRole="link"
-            onPress={() => onOpen(genre.title)}
+            onPress={() => onOpen(genre)}
             style={styles.genreTile}
           >
             <CoverBackdrop
@@ -222,9 +229,11 @@ export function GenreGrid({
 }
 
 export function PopularTracks({
+  tracks: popularTracks,
   premium,
   onSeeAll,
 }: {
+  tracks: TrackCover[];
   premium: boolean;
   onSeeAll: () => void;
 }) {
@@ -233,7 +242,7 @@ export function PopularTracks({
     <Section title="Popular Tracks" onSeeAll={onSeeAll}>
       <View style={styles.trackList}>
         {popularTracks.map(track => (
-          <View key={track.title} style={styles.track}>
+          <View key={track.id ?? track.title} style={styles.track}>
             <Image
               source={track.artwork}
               style={styles.trackArt}

@@ -36,11 +36,7 @@ import { StatusBanner } from '../../states/presentation/StatusBanner';
 import { useConnectivity } from '../../states/useConnectivity';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
-import {
-  featuredRelease,
-  playlists,
-  releases,
-} from '../../../catalog/previewCatalog';
+import { useCatalog } from '../../../catalog/CatalogProvider';
 import { useHomePlayback } from '../useHomePlayback';
 import { HomeDock, type BrowseTab } from './HomeDock';
 import {
@@ -123,9 +119,29 @@ export function BrowseHomeScreen({
       hide.remove();
     };
   }, []);
-  const { status, retry } = useHomePlayback();
+  const playback = useHomePlayback();
+  const catalog = useCatalog('home', source => source.home());
+  const home = catalog.data;
+  const status =
+    playback.status === 'error' || catalog.status === 'error'
+      ? 'error'
+      : playback.status === 'loading' || catalog.status === 'loading'
+      ? 'loading'
+      : 'ready';
+  const retry = () => {
+    if (playback.status === 'error') playback.retry();
+    if (catalog.status === 'error') catalog.retry();
+  };
   const { offline, checking, refresh } = useConnectivity();
   const [errorDismissed, setErrorDismissed] = useState(false);
+  // Load a failed catalogue again when the connection comes back.
+  const wasOffline = useRef(offline);
+  const retryCatalog = catalog.retry;
+  const catalogFailed = catalog.status === 'error';
+  useEffect(() => {
+    if (wasOffline.current && !offline && catalogFailed) retryCatalog();
+    wasOffline.current = offline;
+  }, [offline, catalogFailed, retryCatalog]);
   const homeStatusVisible =
     tab === 'Home' &&
     !detail &&
@@ -184,32 +200,54 @@ export function BrowseHomeScreen({
               </Text>
             </View>
           </View>
-          <FeaturedRelease
-            dimmed={offline}
-            onOpen={() =>
-              pushDetail({ kind: 'album', title: featuredRelease.title })
-            }
-          />
-          <CoverCarousel
-            title="New Releases"
-            items={releases}
-            dimmed={offline}
-            onSeeAll={() => pushDetail({ kind: 'newReleases' })}
-            onOpen={item => pushDetail({ kind: 'album', title: item.title })}
-          />
-          <CoverCarousel
-            title="Featured Playlists"
-            items={playlists}
-            playlist
-          />
-          <GenreGrid
-            onOpen={title => pushDetail({ kind: 'genre', title })}
-            onSeeAll={() => pushDetail({ kind: 'genres' })}
-          />
-          <PopularTracks
-            premium={premium}
-            onSeeAll={() => pushDetail({ kind: 'popularTracks' })}
-          />
+          {home?.featured && (
+            <FeaturedRelease
+              release={home.featured}
+              dimmed={offline}
+              onOpen={() =>
+                home.featured &&
+                pushDetail({
+                  kind: 'album',
+                  title: home.featured.title,
+                  id: home.featured.id,
+                })
+              }
+            />
+          )}
+          {!!home?.releases.length && (
+            <CoverCarousel
+              title="New Releases"
+              items={home.releases}
+              dimmed={offline}
+              onSeeAll={() => pushDetail({ kind: 'newReleases' })}
+              onOpen={item =>
+                pushDetail({ kind: 'album', title: item.title, id: item.id })
+              }
+            />
+          )}
+          {!!home?.playlists.length && (
+            <CoverCarousel
+              title="Featured Playlists"
+              items={home.playlists}
+              playlist
+            />
+          )}
+          {!!home?.genres.length && (
+            <GenreGrid
+              genres={home.genres}
+              onOpen={genre =>
+                pushDetail({ kind: 'genre', title: genre.title, id: genre.id })
+              }
+              onSeeAll={() => pushDetail({ kind: 'genres' })}
+            />
+          )}
+          {!!home?.popular.length && (
+            <PopularTracks
+              tracks={home.popular}
+              premium={premium}
+              onSeeAll={() => pushDetail({ kind: 'popularTracks' })}
+            />
+          )}
         </ScrollView>
       </View>
       {homeStatusVisible &&
@@ -237,7 +275,7 @@ export function BrowseHomeScreen({
             foreground={!detail}
             onOpen={pushDetail}
             onBrowseGenres={() => pushDetail({ kind: 'genres' })}
-            onOpenGenre={title => pushDetail({ kind: 'genre', title })}
+            onOpenGenre={genre => pushDetail({ kind: 'genre', ...genre })}
           />
         </View>
       )}
@@ -255,7 +293,7 @@ export function BrowseHomeScreen({
           />
         </View>
       )}
-      {status === 'ready' && <LibrarySampleObserver />}
+      {playback.status === 'ready' && <LibrarySampleObserver />}
       {tab === 'Profile' && (
         <ProfileScreen
           member={member}
@@ -303,7 +341,7 @@ export function BrowseHomeScreen({
         (tab !== 'Profile' || !profileForm) && (
           <HomeDock
             bottomInset={insets.bottom}
-            status={status}
+            status={playback.status}
             activeTab={tab}
             onHome={() =>
               tab === 'Home' && !detail
@@ -328,7 +366,7 @@ export function BrowseHomeScreen({
               !homeStatusVisible &&
               (tab !== 'Profile' || profilePage === 'overview')
             }
-            onRetryPlayback={retryPlayback}
+            onRetryPlayback={playback.retry}
             onOpenPlayer={() => setPlayerMode('live')}
           />
         )}

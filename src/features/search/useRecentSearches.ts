@@ -1,11 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
-import { sampleRecents } from './searchCatalog';
 
 const storageKey = 'rsm.search.recents.v1';
 
-export function useRecentSearches() {
-  const [recent, setRecent] = useState(sampleRecents);
+export function useRecentSearches(seed: string[] = []) {
+  const [recent, setRecent] = useState(seed);
   const [loaded, setLoaded] = useState(false);
   const changed = useRef(false);
 

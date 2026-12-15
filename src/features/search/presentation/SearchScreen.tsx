@@ -13,17 +13,21 @@ import {
   View,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
-import type { CatalogRoute } from '../../catalogDetails/catalogDetails';
+import type {
+  CatalogRoute,
+  GenreRef,
+  SearchIndex,
+} from '../../../catalog/catalogTypes';
+import { useCatalog, useCatalogSource } from '../../../catalog/CatalogProvider';
 import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import {
-  browseGenres,
   describe,
   filters,
   findRecent,
   resultKey,
+  sampleRecents,
   searchCatalog,
-  suggestedGenres,
   type SearchFilter,
   type SearchItem,
 } from '../searchCatalog';
@@ -37,7 +41,7 @@ type Props = {
   onOpen: (route: CatalogRoute) => void;
   onBack: () => void;
   onBrowseGenres: () => void;
-  onOpenGenre: (title: string) => void;
+  onOpenGenre: (genre: GenreRef) => void;
 };
 
 export function SearchScreen({
@@ -58,11 +62,21 @@ export function SearchScreen({
   const [filter, setFilter] = useState<SearchFilter>('All');
   const [locked, setLocked] = useState<SearchItem>();
   const [trackOptions, setTrackOptions] = useState<SearchItem>();
-  const { recent, remember, clear } = useRecentSearches();
+  const search = useCatalog('search', source => source.searchIndex());
+  const index = search.data;
+  // Only the design preview starts with example searches.
+  const { recent, remember, clear } = useRecentSearches(
+    useCatalogSource().kind === 'preview' ? sampleRecents : [],
+  );
   const active = focused || query.length > 0;
   const term = query.trim();
   const scrollBottom = keyboardVisible ? 24 : bottomInset + 142;
-  const matches = useMemo(() => searchCatalog(term), [term]);
+  const matches = useMemo(
+    () => (index ? searchCatalog(term, 'All', index) : []),
+    [term, index],
+  );
+  const genreRef = (title: string): GenreRef =>
+    index?.genres.find(genre => genre.title === title) ?? { title };
   const chosen =
     filter === 'All' ? matches : matches.filter(match => match.kind === filter);
 
@@ -125,11 +139,12 @@ export function SearchScreen({
     onOpen({
       kind: item.kind === 'Albums' ? 'album' : 'artist',
       title: item.title,
+      id: item.id,
     });
   }
 
   function openRecent(title: string) {
-    const item = findRecent(title);
+    const item = index && findRecent(title, index);
     if (item?.kind === 'Albums' || item?.kind === 'Artists') openResult(item);
     else choose(title);
   }
@@ -213,6 +228,7 @@ export function SearchScreen({
                   <RecentRow
                     key={title}
                     title={title}
+                    index={index}
                     onPress={() => openRecent(title)}
                   />
                 ))}
@@ -225,11 +241,11 @@ export function SearchScreen({
                 onAction={onBrowseGenres}
               />
               <View style={styles.grid}>
-                {browseGenres.slice(0, 4).map(genre => (
+                {(index?.genres ?? []).slice(0, 4).map(genre => (
                   <Pressable
-                    key={genre.title}
+                    key={genre.id ?? genre.title}
                     accessibilityRole="button"
-                    onPress={() => onOpenGenre(genre.title)}
+                    onPress={() => onOpenGenre(genre)}
                     style={styles.genre}
                   >
                     <CoverBackdrop
@@ -264,7 +280,28 @@ export function SearchScreen({
                 ))}
               </ScrollView>
             )}
-            {chosen.length ? (
+            {!index ? (
+              <View style={styles.empty}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.heading, styles.center]}
+                >
+                  {search.status === 'error'
+                    ? 'Search isn’t available right now'
+                    : 'Loading the catalogue…'}
+                </Text>
+                {search.status === 'error' && (
+                  <>
+                    <Text style={[styles.body, styles.emptyDescription]}>
+                      Check your connection and try again.
+                    </Text>
+                    <View style={styles.suggestions}>
+                      <Chip title="Try again" onPress={search.retry} />
+                    </View>
+                  </>
+                )}
+              </View>
+            ) : chosen.length ? (
               <SearchResults
                 items={chosen}
                 term={term}
@@ -306,14 +343,14 @@ export function SearchScreen({
                   TRY A GENRE
                 </Text>
                 <View style={styles.suggestions}>
-                  {suggestedGenres.map(genre => (
+                  {index.suggestedGenres.map(genre => (
                     <Chip
                       key={genre}
                       title={genre}
                       onPress={() => {
                         input.current?.blur();
                         Keyboard.dismiss();
-                        onOpenGenre(genre);
+                        onOpenGenre(genreRef(genre));
                       }}
                     />
                   ))}
@@ -393,8 +430,16 @@ function Chip({
   );
 }
 
-function RecentRow({ title, onPress }: { title: string; onPress: () => void }) {
-  const item = findRecent(title);
+function RecentRow({
+  title,
+  index,
+  onPress,
+}: {
+  title: string;
+  index?: SearchIndex;
+  onPress: () => void;
+}) {
+  const item = index && findRecent(title, index);
   return (
     <Pressable
       accessibilityRole="button"

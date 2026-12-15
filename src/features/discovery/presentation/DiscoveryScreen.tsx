@@ -10,16 +10,15 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useCatalog } from '../../../catalog/CatalogProvider';
 import {
-  discoveryGenre,
-  discoveryGenres,
-  discoverySections,
-  filterReleases,
-  rankedTracks,
-  releaseFilters,
-  type ReleaseFilter,
-} from '../../../catalog/discoveryCatalog';
-import type { Cover } from '../../../catalog/previewCatalog';
+  filterReleaseList,
+  type Cover,
+  type GenrePage as GenreContent,
+  type GenreRef,
+  type TrackCover,
+} from '../../../catalog/catalogTypes';
+import { CatalogStatus } from '../../states/presentation/CatalogStatus';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
 import { DetailIcon } from '../../catalogDetails/presentation/DetailControls';
@@ -41,8 +40,6 @@ export function DiscoveryScreen({
   onBack,
   onOpen,
 }: Props) {
-  const genre =
-    route.kind === 'genre' ? discoveryGenre(route.title) : undefined;
   return (
     <ScrollView
       style={styles.screen}
@@ -50,9 +47,9 @@ export function DiscoveryScreen({
       automaticallyAdjustContentInsets={false}
       contentContainerStyle={{ paddingBottom: bottomInset + 140 }}
     >
-      {genre ? (
-        <GenrePage
-          genre={genre}
+      {route.kind === 'genre' ? (
+        <GenreLoader
+          genre={{ title: route.title, id: route.id }}
           top={topInset}
           onBack={onBack}
           onOpen={onOpen}
@@ -111,20 +108,38 @@ function PageTitle({
   );
 }
 
+const shortGenre = (title = '') => title.split(' / ')[0];
+
 function AllGenres({ onOpen }: Pick<Props, 'onOpen'>) {
+  const load = useCatalog('genres', source => source.genres());
+  const genres = load.data ?? [];
   return (
     <>
       <PageTitle
         eyebrow="DISCOVER"
         title="All genres"
-        subtitle="16 genres, from Gospel to Zydeco."
+        subtitle={
+          genres.length > 1
+            ? `${genres.length} genres, from ${shortGenre(
+                genres[0].title,
+              )} to ${shortGenre(genres[genres.length - 1].title)}.`
+            : 'Every genre on Revive Soul Music.'
+        }
       />
+      <CatalogStatus
+        load={load}
+        missing={{ title: 'No genres yet', message: '' }}
+      >
+        {() => null}
+      </CatalogStatus>
       <View style={[styles.grid, styles.genreGrid]}>
-        {discoveryGenres.map(genre => (
+        {genres.map(genre => (
           <Pressable
-            key={genre.title}
+            key={genre.id ?? genre.title}
             style={styles.genreTile}
-            onPress={() => onOpen({ kind: 'genre', title: genre.title })}
+            onPress={() =>
+              onOpen({ kind: 'genre', title: genre.title, id: genre.id })
+            }
             accessibilityRole="link"
           >
             <CoverBackdrop
@@ -142,16 +157,55 @@ function AllGenres({ onOpen }: Pick<Props, 'onOpen'>) {
   );
 }
 
-function GenrePage({
+function GenreLoader({
   genre,
   top,
   onBack,
   onOpen,
+}: Pick<Props, 'onBack' | 'onOpen'> & { genre: GenreRef; top: number }) {
+  const load = useCatalog(`genre:${genre.id ?? genre.title}`, source =>
+    source.genre(genre),
+  );
+  if (load.status === 'ready' && load.data)
+    return (
+      <GenrePage
+        content={load.data}
+        top={top}
+        onBack={onBack}
+        onOpen={onOpen}
+      />
+    );
+  return (
+    <>
+      <View style={[styles.backBar, { paddingTop: top + 4 }]}>
+        <View style={styles.backDisc}>
+          <BackButton onBack={onBack} />
+        </View>
+      </View>
+      <CatalogStatus
+        load={load}
+        missing={{
+          title: 'Genre not found',
+          message: `“${genre.title}” isn’t in the catalogue right now.`,
+        }}
+      >
+        {() => null}
+      </CatalogStatus>
+    </>
+  );
+}
+
+function GenrePage({
+  content,
+  top,
+  onBack,
+  onOpen,
 }: Pick<Props, 'onBack' | 'onOpen'> & {
-  genre: (typeof discoveryGenres)[number];
+  content: GenreContent;
   top: number;
 }) {
-  const content = discoverySections(genre.title);
+  const { genre } = content;
+  const ref = { title: genre.title, id: genre.id };
 
   const toast = useToast();
   const featured = () => toast.defer('Featured playlists');
@@ -180,7 +234,7 @@ function GenrePage({
           {genre.title}
         </Text>
         <View style={styles.heroActions}>
-          <Text style={[type.callout, styles.fluid]}>{content?.counts}</Text>
+          <Text style={[type.callout, styles.fluid]}>{content.counts}</Text>
           <DetailIcon
             name={`Shuffle ${genre.title}`}
             image={require('../../catalogDetails/assets/shuffle.png')}
@@ -190,19 +244,15 @@ function GenrePage({
           <PlayDisc title={genre.title} large />
         </View>
       </View>
-      {content?.new.length ? (
+      {content.releases.length ? (
         <Section
           title={`New in ${genre.title}`}
-          onSeeAll={() => onOpen({ kind: 'newReleases', genre: genre.title })}
+          onSeeAll={() => onOpen({ kind: 'newReleases', genre: ref })}
         >
-          <ReleaseGrid
-            items={filterReleases('All', genre.title)}
-            onOpen={onOpen}
-            carousel
-          />
+          <ReleaseGrid items={content.releases} onOpen={onOpen} carousel />
         </Section>
       ) : null}
-      {content?.playlist && (
+      {content.playlist && (
         <Section title="Featured playlist" onSeeAll={featured}>
           <Pressable
             accessibilityRole="button"
@@ -225,17 +275,17 @@ function GenrePage({
           </Pressable>
         </Section>
       )}
-      {content?.popular.length ? (
+      {content.popular.length ? (
         <Section
           title="Popular in this genre"
-          onSeeAll={() => onOpen({ kind: 'popularTracks', genre: genre.title })}
+          onSeeAll={() => onOpen({ kind: 'popularTracks', genre: ref })}
         >
           <TrackList tracks={content.popular} />
         </Section>
       ) : null}
-      {!content && (
+      {!content.releases.length && !content.popular.length && (
         <Text style={[styles.body, styles.empty]}>
-          No releases or tracks are available in the preview for this genre.
+          No releases or tracks in this genre yet.
         </Text>
       )}
     </>
@@ -282,15 +332,19 @@ function Section({
 function NewReleases({
   genre,
   onOpen,
-}: Pick<Props, 'onOpen'> & { genre?: string }) {
-  const [filter, setFilter] = useState<ReleaseFilter>('All');
-  const filters = genre ? releaseFilters.slice(0, 3) : releaseFilters;
-  const items = filterReleases(filter, genre);
+}: Pick<Props, 'onOpen'> & { genre?: GenreRef }) {
+  const [filter, setFilter] = useState('All');
+  const load = useCatalog(
+    `releases:${genre?.id ?? genre?.title ?? ''}`,
+    source => source.releases(genre),
+  );
+  const filters = load.data?.filters ?? [];
+  const items = load.data ? filterReleaseList(load.data, filter) : [];
   return (
     <>
       <PageTitle
-        title={genre ? `New in ${genre}` : 'New Releases'}
-        subtitle="Fresh from RSM artists this month."
+        title={genre ? `New in ${genre.title}` : 'New Releases'}
+        subtitle="Fresh from RSM artists."
       />
       <ScrollView
         horizontal
@@ -317,7 +371,11 @@ function NewReleases({
           </Pressable>
         ))}
       </ScrollView>
-      {items.length ? (
+      {load.status !== 'ready' ? (
+        <CatalogStatus load={load} missing={{ title: '', message: '' }}>
+          {() => null}
+        </CatalogStatus>
+      ) : items.length ? (
         <View style={styles.inset}>
           <ReleaseGrid items={items} onOpen={onOpen} />
         </View>
@@ -338,11 +396,13 @@ function ReleaseGrid({
   const { width } = useWindowDimensions();
   const tileWidth = carousel ? 160 : (width - 48 - 22) / 2;
   const tiles = items.map(item => (
-    <View key={item.title} style={{ width: tileWidth }}>
+    <View key={item.id ?? item.title} style={{ width: tileWidth }}>
       <Pressable
         accessibilityRole="link"
         accessibilityLabel={`Open release ${item.title}`}
-        onPress={() => onOpen({ kind: 'album', title: item.title })}
+        onPress={() =>
+          onOpen({ kind: 'album', title: item.title, id: item.id })
+        }
         style={styles.releaseLink}
       >
         <Image
@@ -401,32 +461,44 @@ function PlayDisc({ title, large }: { title: string; large?: boolean }) {
   );
 }
 
-function PopularTracks({ genre }: { genre?: string }) {
-  const tracks = genre ? discoverySections(genre)?.popular ?? [] : rankedTracks;
+function PopularTracks({ genre }: { genre?: GenreRef }) {
+  const load = useCatalog(`ranked:${genre?.id ?? genre?.title ?? ''}`, source =>
+    source.rankedTracks(genre),
+  );
   return (
     <>
       <PageTitle
-        title={genre ? `Popular in ${genre}` : 'Popular Tracks'}
+        title={genre ? `Popular in ${genre.title}` : 'Popular Tracks'}
         subtitle={
-          genre
-            ? 'Tracks in this genre.'
-            : 'Most played on Revive Soul Music this week.'
+          genre ? 'Tracks in this genre.' : 'Most played on Revive Soul Music.'
         }
       />
-      <View style={styles.ranked}>
-        <TrackList tracks={tracks} ranked />
-      </View>
+      {load.status === 'ready' ? (
+        <View style={styles.ranked}>
+          <TrackList tracks={load.data} ranked />
+        </View>
+      ) : (
+        <CatalogStatus load={load} missing={{ title: '', message: '' }}>
+          {() => null}
+        </CatalogStatus>
+      )}
     </>
   );
 }
 
-function TrackList({ tracks, ranked }: { tracks: Cover[]; ranked?: boolean }) {
+function TrackList({
+  tracks,
+  ranked,
+}: {
+  tracks: TrackCover[];
+  ranked?: boolean;
+}) {
   const [options, setOptions] = useState<Cover>();
 
   return (
     <View>
       {tracks.map((track, index) => (
-        <View key={track.title} style={styles.track}>
+        <View key={track.id ?? track.title} style={styles.track}>
           {ranked && (
             <Text
               accessibilityLabel={`Rank ${index + 1}`}

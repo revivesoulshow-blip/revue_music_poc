@@ -1,9 +1,9 @@
-import type { CatalogRoute } from '../catalogDetails/catalogDetails';
+import type { CatalogRoute, GenreRef } from '../../catalog/catalogTypes';
 
 export type DiscoveryRoute =
   | { kind: 'genres' }
-  | { kind: 'genre'; title: string }
-  | { kind: 'newReleases' | 'popularTracks'; genre?: string };
+  | ({ kind: 'genre' } & GenreRef)
+  | { kind: 'newReleases' | 'popularTracks'; genre?: GenreRef };
 
 export type BrowseRoute = CatalogRoute | DiscoveryRoute;
 
@@ -12,7 +12,11 @@ export function isDiscoveryRoute(route: BrowseRoute): route is DiscoveryRoute {
 }
 
 export function browseRouteKey(route: BrowseRoute) {
-  const title =
-    'title' in route ? route.title : 'genre' in route ? route.genre : '';
-  return [route.kind, title].join('/');
+  const target =
+    'title' in route
+      ? route.id ?? route.title
+      : 'genre' in route
+      ? route.genre?.id ?? route.genre?.title
+      : '';
+  return [route.kind, target ?? ''].join('/');
 }
