@@ -14,6 +14,7 @@ import {
 import { colors, radius } from '../../../theme';
 import type {
   CatalogRoute,
+  SearchKind,
   GenreRef,
   SearchIndex,
 } from '../../../catalog/catalogTypes';
@@ -33,6 +34,13 @@ import {
   type SearchItem,
 } from '../searchCatalog';
 import { useRecentSearches } from '../useRecentSearches';
+
+// Results with a page of their own; songs play instead.
+const pageKinds: Partial<Record<SearchKind, CatalogRoute['kind']>> = {
+  Albums: 'album',
+  Artists: 'artist',
+  Playlists: 'playlist',
+};
 
 type Props = {
   premium: boolean;
@@ -135,9 +143,7 @@ export function SearchScreen({
       catalogue.playlist(item);
       return;
     }
-    toast.defer(
-      item.kind === 'Playlists' ? 'Featured playlists' : 'Catalogue playback',
-    );
+    toast.defer('Catalogue playback');
   }
 
   function openResult(item: SearchItem) {
@@ -146,23 +152,20 @@ export function SearchScreen({
       openPremium(item);
       return;
     }
-    if (item.kind !== 'Albums' && item.kind !== 'Artists') {
+    const kind = pageKinds[item.kind];
+    if (!kind) {
       playResult(item);
       return;
     }
     Keyboard.dismiss();
     input.current?.blur();
     remember(item.title);
-    onOpen({
-      kind: item.kind === 'Albums' ? 'album' : 'artist',
-      title: item.title,
-      id: item.id,
-    });
+    onOpen({ kind, title: item.title, id: item.id });
   }
 
   function openRecent(title: string) {
     const item = index && findRecent(title, index);
-    if (item?.kind === 'Albums' || item?.kind === 'Artists') openResult(item);
+    if (item && pageKinds[item.kind]) openResult(item);
     else choose(title);
   }
 
@@ -531,11 +534,7 @@ function SearchResults({
             />
             <Pressable
               style={styles.rowContent}
-              accessibilityRole={
-                top.kind === 'Albums' || top.kind === 'Artists'
-                  ? 'link'
-                  : 'button'
-              }
+              accessibilityRole={pageKinds[top.kind] ? 'link' : 'button'}
               accessibilityLabel={`Open ${top.title}`}
               onPress={() => onOpen(top)}
             >
@@ -656,7 +655,7 @@ function ResultRow({
         style={styles.resultAction}
         onPress={onPremium ?? onOpen}
         accessibilityRole={
-          item.kind === 'Albums' && !onPremium ? 'link' : 'button'
+          pageKinds[item.kind] && !onPremium ? 'link' : 'button'
         }
       >
         <Image source={item.artwork} style={styles.rowArt} accessible={false} />

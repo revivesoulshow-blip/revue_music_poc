@@ -213,3 +213,157 @@ it('does not play the design preview', async () => {
   await press(view, 'Play');
   expect(playCatalogue).not.toHaveBeenCalled();
 });
+
+// --- Playlists --------------------------------------------------------------
+
+const song = (id: string, premium = false) => ({
+  id,
+  title: `Song ${id}`,
+  subtitle: 'Asa',
+  artwork: cover,
+  premium,
+});
+const mix = {
+  id: 'pl-1',
+  title: 'Sunday Gospel',
+  subtitle: 'Playlist · 3 tracks',
+  artwork: cover,
+};
+const playlistPage = (
+  <CatalogDetailScreen
+    route={{ kind: 'playlist', title: mix.title, id: mix.id }}
+    topInset={0}
+    bottomInset={0}
+    premium={false}
+    onBack={() => {}}
+    onOpen={() => {}}
+  />
+);
+
+it('opens a public playlist and plays from the tapped song', async () => {
+  jest.mocked(playCatalogue).mockClear();
+  const view = await render(
+    liveSource({
+      playlist: async () => ({
+        ...mix,
+        description: 'For the morning.',
+        tracks: [song('a'), song('b', true)],
+        missing: 1,
+      }),
+    }),
+    playlistPage,
+  );
+  const shown = texts(view);
+  expect(shown).toContain('For the morning.');
+  expect(shown).toContain('Playlist · 2 songs');
+  expect(shown).toContain('PREMIUM');
+  expect(shown).toContain('1 song no longer available.');
+  await press(view, 'Play Song b by Asa');
+  expect(playCatalogue).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({ id: 'a' }),
+      expect.objectContaining({ id: 'b', premium: true }),
+    ],
+    { start: 1, shuffle: undefined },
+  );
+});
+
+it('shows a long playlist in parts but plays all of it', async () => {
+  jest.mocked(playCatalogue).mockClear();
+  const tracks = Array.from({ length: 60 }, (_, n) => song(`${n}`));
+  const view = await render(
+    liveSource({ playlist: async () => ({ ...mix, tracks, missing: 0 }) }),
+    playlistPage,
+  );
+  expect(texts(view)).not.toContain('Song 55');
+  await press(view, 'Play');
+  expect(jest.mocked(playCatalogue).mock.calls[0][0]).toHaveLength(60);
+  await act(async () => {
+    view.root
+      .findAll(
+        node =>
+          typeof node.props.onPress === 'function' &&
+          node
+            .findAllByType(Text)
+            .some(
+              t => [t.props.children].flat().join('') === 'Show all 60 songs',
+            ),
+      )
+      .pop()!
+      .props.onPress();
+  });
+  expect(texts(view)).toContain('Song 55');
+});
+
+it('explains a playlist that is gone or private', async () => {
+  const view = await render(
+    liveSource({ playlist: async () => undefined }),
+    playlistPage,
+  );
+  expect(texts(view)).toContain('Playlist not found');
+});
+
+it('lists featured playlists first and opens one', async () => {
+  const onOpen = jest.fn();
+  const view = await render(
+    liveSource({
+      playlists: async () => ({
+        filters: ['Featured', 'All'],
+        items: [
+          { ...mix, tags: ['Featured'] },
+          { ...mix, id: 'pl-2', title: 'Community Mix' },
+        ],
+      }),
+    }),
+    <DiscoveryScreen
+      route={{ kind: 'playlists' }}
+      topInset={0}
+      bottomInset={0}
+      onBack={() => {}}
+      onOpen={onOpen}
+    />,
+  );
+  expect(texts(view)).toContain('Sunday Gospel');
+  expect(texts(view)).not.toContain('Community Mix');
+  await press(view, 'Open playlist Sunday Gospel');
+  expect(onOpen).toHaveBeenCalledWith({
+    kind: 'playlist',
+    title: 'Sunday Gospel',
+    id: 'pl-1',
+  });
+});
+
+it('opens a playlist found in Search', async () => {
+  const onOpen = jest.fn();
+  const view = await render(
+    liveSource({
+      searchIndex: async () => ({
+        records: [{ ...mix, kind: 'Playlists' }],
+        genres: [],
+        suggestedGenres: [],
+        genreMatches: () => false,
+      }),
+    }),
+    <SearchScreen
+      premium={false}
+      bottomInset={0}
+      keyboardVisible={false}
+      foreground
+      onOpen={onOpen}
+      onBack={() => {}}
+      onBrowseGenres={() => {}}
+      onOpenGenre={() => {}}
+    />,
+  );
+  await act(async () => {
+    view.root
+      .findAll(node => typeof node.props.onChangeText === 'function')[0]
+      .props.onChangeText('sunday');
+  });
+  await press(view, 'Open Sunday Gospel');
+  expect(onOpen).toHaveBeenCalledWith({
+    kind: 'playlist',
+    title: 'Sunday Gospel',
+    id: 'pl-1',
+  });
+});
