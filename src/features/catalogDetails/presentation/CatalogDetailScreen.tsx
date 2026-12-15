@@ -15,15 +15,14 @@ import { OptionsSheet } from '../../library/presentation/LibrarySheets';
 import { useActiveTrack } from 'react-native-track-player';
 import { CoverBackdrop, Shade } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
-import {
-  albumSummary,
-  findAlbum,
-  findArtist,
-  isActiveAlbumTrack,
-  type AlbumDetail,
-  type ArtistDetail,
-  type CatalogRoute,
-} from '../catalogDetails';
+import { albumSummary, isActiveAlbumTrack } from '../catalogDetails';
+import type {
+  AlbumDetail,
+  ArtistDetail,
+  CatalogRoute,
+} from '../../../catalog/catalogTypes';
+import { useCatalog, useCatalogSource } from '../../../catalog/CatalogProvider';
+import { CatalogStatus } from '../../states/presentation/CatalogStatus';
 import {
   DetailActions,
   DetailBar,
@@ -58,8 +57,19 @@ export function CatalogDetailScreen({
   const [showDetails, setShowDetails] = useState(false);
   const [trackOptions, setTrackOptions] = useState<CatalogOptionTrack>();
   const share = () => toast.defer('Sharing');
-  const album = route.kind === 'album' ? findAlbum(route.title) : undefined;
-  const artist = route.kind === 'artist' ? findArtist(route.title) : undefined;
+  // Saved albums are deferred by RSM (handoff B2): only the design preview
+  // shows the Save control.
+  const canSave = useCatalogSource().kind === 'preview';
+  const load = useCatalog<AlbumDetail | ArtistDetail | undefined>(
+    `${route.kind}:${route.id ?? route.title}`,
+    source =>
+      route.kind === 'album' ? source.album(route) : source.artist(route),
+  );
+  const loaded = load.status === 'ready' ? load.data : undefined;
+  const album =
+    route.kind === 'album' ? (loaded as AlbumDetail | undefined) : undefined;
+  const artist =
+    route.kind === 'artist' ? (loaded as ArtistDetail | undefined) : undefined;
   const subject = album
     ? {
         title: album.title,
@@ -82,9 +92,26 @@ export function CatalogDetailScreen({
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: bottomInset + 142 }}
       >
+        {!loaded && (
+          <View style={{ paddingTop: topInset + 56 }}>
+            <CatalogStatus
+              load={load}
+              missing={{
+                title:
+                  route.kind === 'album'
+                    ? 'Album not found'
+                    : 'Artist not found',
+                message: `“${route.title}” isn’t in the catalogue right now.`,
+              }}
+            >
+              {() => null}
+            </CatalogStatus>
+          </View>
+        )}
         {album && (
           <AlbumContent
             album={album}
+            canSave={canSave}
             topInset={topInset}
             premium={premium}
             onOpen={onOpen}
@@ -230,7 +257,7 @@ function ArtistContent({
             )}
           </View>
           {tracks.map(track => (
-            <View key={track.title} style={styles.popularTrack}>
+            <View key={track.id ?? track.title} style={styles.popularTrack}>
               <Image
                 source={track.artwork}
                 style={styles.trackArtwork}
@@ -265,10 +292,12 @@ function ArtistContent({
           >
             {artist.albums.map(album => (
               <Pressable
-                key={album.title}
+                key={album.id ?? album.title}
                 accessibilityRole="link"
                 accessibilityLabel={`Open album ${album.title}`}
-                onPress={() => onOpen({ kind: 'album', title: album.title })}
+                onPress={() =>
+                  onOpen({ kind: 'album', title: album.title, id: album.id })
+                }
                 style={styles.discographyCard}
               >
                 <View style={styles.discographyArt}>
@@ -320,6 +349,7 @@ function ArtistContent({
 
 function AlbumContent({
   album,
+  canSave,
   topInset,
   premium,
   onOpen,
@@ -328,6 +358,7 @@ function AlbumContent({
   onTrackOptions,
 }: {
   album: AlbumDetail;
+  canSave: boolean;
   topInset: number;
   premium: boolean;
   onOpen: Props['onOpen'];
@@ -378,7 +409,13 @@ function AlbumContent({
           accessibilityRole="link"
           accessibilityLabel={`Open artist ${album.subtitle}`}
           hitSlop={8}
-          onPress={() => onOpen({ kind: 'artist', title: album.subtitle })}
+          onPress={() =>
+            onOpen({
+              kind: 'artist',
+              title: album.subtitle,
+              id: album.artistId,
+            })
+          }
           style={styles.artistLink}
         >
           {album.artistAvatar && (
@@ -401,7 +438,7 @@ function AlbumContent({
         favorite={data.albums.includes(album.title)}
         onFavorite={() => toggle('albums', album.title)}
         saved={data.saved.includes(album.title)}
-        onSave={() => toggle('saved', album.title)}
+        onSave={canSave ? () => toggle('saved', album.title) : undefined}
       />
       <View style={[styles.inset, styles.albumTrackList]}>
         {album.tracks?.length ? (
@@ -409,7 +446,10 @@ function AlbumContent({
             const isActive = isActiveAlbumTrack(current, album, track.title);
             const locked = track.premium && !premium;
             return (
-              <View key={track.title} style={styles.albumTrack}>
+              <View
+                key={track.id ?? `${index}/${track.title}`}
+                style={styles.albumTrack}
+              >
                 <View style={styles.trackNumber}>
                   {isActive ? (
                     <View

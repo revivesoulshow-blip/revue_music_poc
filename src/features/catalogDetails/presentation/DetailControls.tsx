@@ -161,13 +161,15 @@ export function DetailActions({
             selected={favorite}
             onPress={onFavorite}
           />
-          <DetailIcon
-            name={saved ? 'Remove saved album' : 'Save album'}
-            image={require('../assets/plus.png')}
-            size={24}
-            selected={saved}
-            onPress={onSave}
-          />
+          {onSave && (
+            <DetailIcon
+              name={saved ? 'Remove saved album' : 'Save album'}
+              image={require('../assets/plus.png')}
+              size={24}
+              selected={saved}
+              onPress={onSave}
+            />
+          )}
           <DetailIcon
             name="Album options"
             image={require('../../player/assets/more.png')}
