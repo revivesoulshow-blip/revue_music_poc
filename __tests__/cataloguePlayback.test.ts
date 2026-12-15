@@ -114,6 +114,27 @@ it('asks for a link only for the track that starts', async () => {
   expect(player().playWhenReady).toBe(true);
 });
 
+it('keeps the last song of a list active when it is picked', async () => {
+  await playCatalogue([track('a'), track('b'), track('c')], { start: 2 });
+  expect(ids()).toEqual([id('a'), id('b'), id('c')]);
+  expect(player().active).toBe(2);
+
+  await skip('previous');
+  expect(player().active).toBe(1);
+  expect(player().queue[1].url).toBe('https://audio.test/full-2');
+});
+
+it('steps back within a queue of two', async () => {
+  await playCatalogue([track('a'), track('b')], { start: 1 });
+  await skip('previous');
+  expect(ids()).toEqual([id('a'), id('b')]);
+  expect(player().active).toBe(0);
+  expect(player().loaded).toEqual([
+    'https://audio.test/full-1',
+    'https://audio.test/full-2',
+  ]);
+});
+
 it('records one stream per full play, not on resume or seek', async () => {
   await playCatalogue([track('a'), track('b')]);
   expect(named('recordArtistStream')).toHaveLength(0);

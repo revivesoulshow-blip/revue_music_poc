@@ -136,8 +136,10 @@ async function replaceInQueue(track: Track) {
   const index = queue.findIndex(item => item.id === track.id);
   // Gone, or already playing: the active track is only ever reloaded.
   if (index < 0 || index === (await TrackPlayer.getActiveTrackIndex())) return;
-  await TrackPlayer.remove([index]);
+  // Added before the old copy goes: iOS loses its place when a track is put in
+  // front of the only one in the queue.
   await TrackPlayer.add(track, index);
+  await TrackPlayer.remove([index + 1]);
 }
 
 // Makes the next (or previous) track playable and drops tracks the member
@@ -219,8 +221,17 @@ export async function playCatalogue(
   await TrackPlayer.reset();
   await TrackPlayer.setRepeatMode(RepeatMode.Off);
   // The playable track goes in first so the player never loads a placeholder.
-  await TrackPlayer.add([first, ...queue.slice(index + 1)]);
-  if (index > 0) await TrackPlayer.add(queue.slice(0, index), 0);
+  const before = queue.slice(0, index);
+  const after = queue.slice(index + 1);
+  if (after.length) {
+    await TrackPlayer.add([first, ...after]);
+    if (before.length) await TrackPlayer.add(before, 0);
+  } else {
+    // iOS loses its place when tracks are put in front of the only one in the
+    // queue, so the last track of a list is moved behind the others instead.
+    await TrackPlayer.add([first, ...before]);
+    if (before.length) await TrackPlayer.move(0, before.length);
+  }
   await TrackPlayer.play();
   return true;
 }

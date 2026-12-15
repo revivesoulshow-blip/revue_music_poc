@@ -62,10 +62,16 @@ const TrackPlayer = {
   getProgress: async () => player.progress,
   add: async (tracks, before = player.queue.length) => {
     const list = [].concat(tracks);
-    const first = player.active === undefined;
+    const size = player.queue.length;
     player.queue.splice(before, 0, ...list);
-    if (first) activate(0);
-    else if (before <= player.active) player.active += list.length;
+    if (player.active === undefined) activate(0);
+    // iOS does not shift the active index when the queue held one track.
+    else if (size > 1 && before <= player.active) player.active += list.length;
+  },
+  move: async (from, to) => {
+    const [track] = player.queue.splice(from, 1);
+    player.queue.splice(to, 0, track);
+    if (from === player.active) player.active = to;
   },
   remove: async indexes => {
     for (const index of [...indexes].sort((a, b) => b - a)) {
