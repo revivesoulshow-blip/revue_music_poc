@@ -1,11 +1,7 @@
-import type { ImageSourcePropType } from 'react-native';
 import { catalogArtwork as art } from './artwork/catalogArtwork';
+import type { Cover } from './catalogTypes';
 
-export type Cover = {
-  title: string;
-  subtitle: string;
-  artwork: ImageSourcePropType;
-};
+export type { Cover } from './catalogTypes';
 
 export const featuredRelease: Cover = {
   title: 'Kingdom After Dark',

@@ -1,0 +1,113 @@
+import type { ImageSourcePropType } from 'react-native';
+
+// What the screens show. Preview data and the live Base44 catalogue both
+// produce these shapes. `id` is the Base44 record id; preview items have none
+// and are found by title.
+
+export type Cover = {
+  id?: string;
+  title: string;
+  subtitle: string;
+  artwork: ImageSourcePropType;
+};
+
+export type TrackCover = Cover & {
+  premium?: boolean;
+  albumId?: string;
+  albumTitle?: string;
+  artistId?: string;
+};
+
+export type GenreTile = {
+  id?: string;
+  title: string;
+  artwork: ImageSourcePropType;
+};
+
+// Release tiles carry the filter chips they belong to, such as an album/single
+// type or a genre name.
+export type ReleaseCover = Cover & { tags?: string[] };
+
+export type CatalogRoute = {
+  kind: 'album' | 'artist';
+  title: string;
+  id?: string;
+};
+export type GenreRef = { title: string; id?: string };
+
+type DurationTrack = {
+  id?: string;
+  title: string;
+  duration: string;
+  premium?: boolean;
+};
+
+export type AlbumDetail = Cover & {
+  artistId?: string;
+  tracks?: DurationTrack[];
+  minutes?: number;
+  lightCover?: boolean;
+  artistAvatar?: ImageSourcePropType;
+};
+
+export type ArtistDetail = {
+  id?: string;
+  name: string;
+  albums: AlbumDetail[];
+  popular: TrackCover[];
+  portrait?: ImageSourcePropType;
+  genres?: string;
+  about?: string;
+};
+
+export type HomeCatalog = {
+  featured?: Cover;
+  releases: Cover[];
+  playlists: Cover[];
+  genres: GenreTile[];
+  popular: TrackCover[];
+};
+
+export type GenrePage = {
+  genre: GenreTile;
+  releases: ReleaseCover[];
+  popular: TrackCover[];
+  playlist?: Cover;
+  counts?: string;
+};
+
+export type ReleaseList = { filters: string[]; items: ReleaseCover[] };
+
+export type SearchKind = 'Songs' | 'Artists' | 'Albums' | 'Playlists';
+
+export type SearchItem = Cover & {
+  kind: SearchKind;
+  premium?: boolean;
+  terms?: string[];
+  genreIds?: string[];
+};
+
+export type SearchIndex = {
+  records: SearchItem[];
+  genres: GenreTile[];
+  suggestedGenres: string[];
+  // Results for a genre name typed into Search.
+  genreMatches: (genre: GenreTile, item: SearchItem) => boolean;
+};
+
+export interface CatalogSource {
+  kind: 'preview' | 'live';
+  home(): Promise<HomeCatalog>;
+  genres(): Promise<GenreTile[]>;
+  genre(ref: GenreRef): Promise<GenrePage | undefined>;
+  releases(genre?: GenreRef): Promise<ReleaseList>;
+  rankedTracks(genre?: GenreRef): Promise<TrackCover[]>;
+  album(route: CatalogRoute): Promise<AlbumDetail | undefined>;
+  artist(route: CatalogRoute): Promise<ArtistDetail | undefined>;
+  searchIndex(): Promise<SearchIndex>;
+}
+
+export function filterReleaseList(list: ReleaseList, filter: string) {
+  if (filter === 'All') return list.items;
+  return list.items.filter(item => item.tags?.includes(filter));
+}

@@ -1,27 +1,12 @@
-import type { ImageSourcePropType } from 'react-native';
-import {
-  featuredRelease,
-  popularTracks,
-  type Cover,
-} from '../../catalog/previewCatalog';
+import { featuredRelease, popularTracks } from '../../catalog/previewCatalog';
 import { newReleases } from '../../catalog/discoveryCatalog';
+import type { AlbumDetail, ArtistDetail } from '../../catalog/catalogTypes';
 
-export type CatalogRoute = { kind: 'album' | 'artist'; title: string };
-type DurationTrack = { title: string; duration: string; premium?: boolean };
-export type AlbumDetail = Cover & {
-  tracks?: DurationTrack[];
-  minutes?: number;
-  lightCover?: boolean;
-  artistAvatar?: ImageSourcePropType;
-};
-export type ArtistDetail = {
-  name: string;
-  albums: AlbumDetail[];
-  popular: Cover[];
-  portrait?: ImageSourcePropType;
-  genres?: string;
-  about?: string;
-};
+export type {
+  AlbumDetail,
+  ArtistDetail,
+  CatalogRoute,
+} from '../../catalog/catalogTypes';
 
 const albums: AlbumDetail[] = newReleases.map(album => {
   if (album.title === featuredRelease.title) {
@@ -100,8 +85,12 @@ export function findArtist(name: string): ArtistDetail | undefined {
 }
 
 export function albumSummary(album: AlbumDetail) {
-  if (!album.tracks || album.minutes === undefined) return 'Album';
-  return `Album · ${album.tracks.length} songs · ${album.minutes} min`;
+  if (!album.tracks?.length) return 'Album';
+  const songs = `${album.tracks.length} ${
+    album.tracks.length === 1 ? 'song' : 'songs'
+  }`;
+  if (album.minutes === undefined) return `Album · ${songs}`;
+  return `Album · ${songs} · ${album.minutes} min`;
 }
 
 export function isActiveAlbumTrack(

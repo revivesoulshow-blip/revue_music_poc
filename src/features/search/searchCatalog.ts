@@ -6,6 +6,11 @@ import {
   releases,
   type Cover,
 } from '../../catalog/previewCatalog';
+import type {
+  GenreTile,
+  SearchIndex,
+  SearchItem,
+} from '../../catalog/catalogTypes';
 
 export const filters = [
   'All',
@@ -15,13 +20,7 @@ export const filters = [
   'Playlists',
 ] as const;
 export type SearchFilter = (typeof filters)[number];
-type Kind = Exclude<SearchFilter, 'All'>;
-
-export type SearchItem = Cover & {
-  kind: Kind;
-  premium?: boolean;
-  terms?: string[];
-};
+export type { SearchItem } from '../../catalog/catalogTypes';
 
 const albums: SearchItem[] = [featuredRelease, ...releases].map(item => ({
   ...item,
@@ -52,7 +51,7 @@ const mixes: SearchItem[] = playlists.map(item => ({
   kind: 'Playlists',
 }));
 
-export const browseGenres = [
+export const browseGenres: GenreTile[] = [
   ...genres,
   {
     title: 'Holy Day Music',
@@ -72,7 +71,16 @@ const genreFixture: Record<string, string[]> = {
   'Hip Hop / Rap': ['Hip Hop / Rap Mix', 'Seven Trumpets'],
   'Soul / Funk': ['STILL STANDING', 'Marcell Vaughn', 'R&B Mix'],
 };
-const records = [...albums, ...songs, ...artists, ...mixes];
+
+// The preview catalogue as a search index. The live catalogue builds the same
+// shape from Base44 (liveCatalog.ts).
+export const previewSearchIndex: SearchIndex = {
+  records: [...albums, ...songs, ...artists, ...mixes],
+  genres: browseGenres,
+  suggestedGenres,
+  genreMatches: (genre, item) =>
+    genreFixture[genre.title]?.includes(item.title) ?? false,
+};
 
 export const sampleRecents = [
   featuredRelease.title,
@@ -81,20 +89,24 @@ export const sampleRecents = [
 ];
 const normalize = (text: string) => text.trim().toLowerCase();
 
-export function findRecent(title: string): SearchItem | undefined {
-  return records.find(item => normalize(item.title) === normalize(title));
+export function findRecent(
+  title: string,
+  index: SearchIndex = previewSearchIndex,
+): SearchItem | undefined {
+  return index.records.find(item => normalize(item.title) === normalize(title));
 }
 
 export function searchCatalog(
   query: string,
   filter: SearchFilter = 'All',
+  index: SearchIndex = previewSearchIndex,
 ): SearchItem[] {
   const term = normalize(query);
   if (!term) return [];
-  const genre = browseGenres.find(item => normalize(item.title) === term);
-  return records.filter(item => {
+  const genre = index.genres.find(item => normalize(item.title) === term);
+  return index.records.filter(item => {
     if (filter !== 'All' && item.kind !== filter) return false;
-    if (genre) return genreFixture[genre.title]?.includes(item.title) ?? false;
+    if (genre) return index.genreMatches(genre, item);
     return [item.title, item.subtitle, ...(item.terms ?? [])].some(value =>
       normalize(value).includes(term),
     );
@@ -106,5 +118,5 @@ export function describe(item: SearchItem) {
 }
 
 export function resultKey(item: SearchItem) {
-  return `${item.kind}/${item.title}`;
+  return `${item.kind}/${item.id ?? item.title}`;
 }
