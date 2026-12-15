@@ -5,14 +5,14 @@ import { Gradient } from '../components/Gradient';
 import { Icon } from '../components/Icon';
 import { BASE44 } from '../config';
 import {
-  base44Source,
-  fetchBase44Tracks,
   restoreBase44Session,
   signInBase44,
   signOutBase44,
   type Base44User,
 } from '../data/base44Source';
+import { createLiveCatalog } from '../catalog/liveCatalog';
 import { sampleSource } from '../data/sampleSource';
+import { playCatalogue } from '../player/cataloguePlayback';
 import { replaceQueue } from '../player/setup';
 import { sessionLog } from '../player/sessionLog';
 import { colors, radius } from '../theme';
@@ -60,19 +60,15 @@ export function Base44Screen({ visible, onClose, onQueueChanged }: Props) {
 
   const loadTracks = () =>
     run(async () => {
-      const result = await fetchBase44Tracks();
-      if (result.records === 0) {
-        setMessage('Base44 returned 0 Track records. RSM needs to add songs to this app.');
+      const tracks = await createLiveCatalog().rankedTracks();
+      if (!tracks.length) {
+        setMessage('Base44 returned no tracks.');
         return;
       }
-      if (result.tracks.length === 0) {
-        setMessage(`Found ${result.records} records, but none had a recognised audio field. Fields: ${result.firstRecordKeys.join(', ')}`);
-        return;
-      }
-      await replaceQueue(result.tracks, base44Source.name);
-      sessionLog.add('app', `Loaded ${result.tracks.length} Base44 tracks`);
-      onQueueChanged(base44Source.name);
-      setMessage(`Loaded ${result.tracks.length} of ${result.records} tracks into the player.`);
+      await playCatalogue(tracks.map(t => ({ id: t.id!, title: t.title, artist: t.subtitle, album: t.albumTitle, premium: t.premium })));
+      sessionLog.add('app', `Loaded ${tracks.length} Base44 tracks`);
+      onQueueChanged('RSM catalogue (Base44)');
+      setMessage(`Loaded ${tracks.length} tracks into the player.`);
     });
 
   const useSamples = () =>

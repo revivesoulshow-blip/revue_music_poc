@@ -1,17 +1,21 @@
 import { Platform } from 'react-native';
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { skip } from './controls';
-import { PLAYER_OPTIONS, refreshUpcoming, reloadActiveWithFreshLink } from './setup';
+import { limitPreviewRepeat, onPlaying, recoverPlayback, resume, watchStall } from './cataloguePlayback';
+import { PLAYER_OPTIONS } from './setup';
 import { formatDuration, sessionLog } from './sessionLog';
 
 const HEARTBEAT_MS = 60_000;
+
+// Audio links are secrets: keep them out of the exportable log.
+const withoutLinks = (text: string) => text.replace(/https?:\/\/\S+/gi, '[link]');
 
 // Runs in the native playback service, so it keeps handling lock-screen,
 // headset, Bluetooth and car controls while the app is in the background.
 export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemotePlay, () => {
     sessionLog.add('remote', 'Remote: play');
-    TrackPlayer.play();
+    resume().catch(err => sessionLog.add('error', `Could not resume: ${withoutLinks(String(err))}`));
   });
   TrackPlayer.addEventListener(Event.RemotePause, () => {
     sessionLog.add('remote', 'Remote: pause');
@@ -37,7 +41,7 @@ export async function PlaybackService() {
   let hasPlayed = false;
   TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, e => {
     if (!e.track) return;
-    refreshUpcoming().catch(err => sessionLog.add('error', `Link refresh failed: ${String(err?.message ?? err)}`));
+    limitPreviewRepeat().catch(() => {});
     // Loading the queue, or picking the first song before anything has
     // played, is not a track change. Android reports a "previous track" even
     // for a fresh queue, so lastTrack alone can't tell.
@@ -48,19 +52,12 @@ export async function PlaybackService() {
     sessionLog.add('track', `Now playing: ${e.track.title} — ${e.track.artist ?? ''}`);
   });
 
-  // A Base44 link can expire while paused for over an hour. Re-sign and
-  // retry once per track, at most every 5 minutes, so errors can't loop.
-  const retried = new Map<string, number>();
   TrackPlayer.addEventListener(Event.PlaybackError, async e => {
-    sessionLog.add('error', `Playback error: ${e.code ?? ''} ${e.message}`);
-    const track = await TrackPlayer.getActiveTrack();
-    const id = String(track?.id ?? '');
-    if (!id || Date.now() - (retried.get(id) ?? 0) < 5 * 60_000) return;
-    retried.set(id, Date.now());
+    sessionLog.add('error', `Playback error: ${e.code ?? ''} ${withoutLinks(String(e.message))}`);
     try {
-      if (await reloadActiveWithFreshLink()) sessionLog.add('state', `Re-signed expired link for ${track?.title}`);
+      if (await recoverPlayback()) sessionLog.add('state', 'Continued with a new audio link');
     } catch (err) {
-      sessionLog.add('error', `Could not re-sign link: ${String((err as Error)?.message ?? err)}`);
+      sessionLog.add('error', `Could not get a new audio link: ${withoutLinks(String(err))}`);
     }
   });
   TrackPlayer.addEventListener(Event.RemoteDuck, e => {
@@ -75,6 +72,7 @@ export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.PlaybackState, ({ state }) => {
     if (state === lastState) return;
     lastState = state;
+    watchStall(state);
     if (state === State.Playing) hasPlayed = true;
     // iOS enables lock-screen commands when a track loads. The first track
     // loads before the audio session is active, so next/previous stay greyed
@@ -100,6 +98,7 @@ export async function PlaybackService() {
       lastTick = null;
       return;
     }
+    onPlaying(e.position, e.duration).catch(() => {});
     // Cap each step so a stalled JS thread can't credit time that didn't play.
     if (lastTick !== null) playedMs += Math.min(now - lastTick, 2_000);
     lastTick = now;

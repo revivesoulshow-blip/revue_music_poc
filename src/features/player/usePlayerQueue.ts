@@ -5,14 +5,25 @@ import TrackPlayer, {
   useTrackPlayerEvents,
   type Track,
 } from 'react-native-track-player';
+import { limitPreviewRepeat, queueCopy } from '../../player/cataloguePlayback';
+import { currentQueueVersion } from '../../player/setup';
 
 const queueEvents = [
   Event.PlaybackActiveTrackChanged,
   Event.PlaybackQueueEnded,
 ];
 let shuffleOrder: string[] | null = null;
+let shuffleVersion = 0;
 let busy = false;
-let nextQueueCopy = 0;
+
+// A new queue starts unshuffled.
+function currentShuffle() {
+  if (shuffleVersion !== currentQueueVersion()) {
+    shuffleVersion = currentQueueVersion();
+    shuffleOrder = null;
+  }
+  return shuffleOrder;
+}
 
 function key(track: Track) {
   return String(track.id);
@@ -75,7 +86,7 @@ export function usePlayerQueue(onError: (message: string) => void) {
       state.current === undefined ? 0 : state.current + 1,
     ),
     repeat: state.repeat,
-    shuffled: shuffleOrder !== null,
+    shuffled: currentShuffle() !== null,
     move: (track: Track, offset: number) =>
       update(async () => {
         const { tracks, current } = await snapshot();
@@ -90,13 +101,7 @@ export function usePlayerQueue(onError: (message: string) => void) {
         await TrackPlayer.removeUpcomingTracks();
         shuffleOrder = null;
       }),
-    append: (track: Track) =>
-      update(() =>
-        TrackPlayer.add({
-          ...track,
-          id: `${key(track)}-queued-${Date.now()}-${++nextQueueCopy}`,
-        }),
-      ),
+    append: (track: Track) => update(() => TrackPlayer.add(queueCopy(track))),
     cycleRepeat: () =>
       update(async () => {
         const repeat = await TrackPlayer.getRepeatMode();
@@ -107,6 +112,7 @@ export function usePlayerQueue(onError: (message: string) => void) {
             ? RepeatMode.Track
             : RepeatMode.Off;
         await TrackPlayer.setRepeatMode(next);
+        await limitPreviewRepeat();
       }),
     toggleShuffle: () =>
       update(async () => {
@@ -118,8 +124,8 @@ export function usePlayerQueue(onError: (message: string) => void) {
           return;
         }
         let target: string[];
-        if (shuffleOrder) {
-          const original = shuffleOrder;
+        const original = currentShuffle();
+        if (original) {
           target = original.filter(id => order.includes(id));
           target.push(...order.filter(id => !original.includes(id)));
         } else {

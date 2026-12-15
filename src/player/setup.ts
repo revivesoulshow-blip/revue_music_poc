@@ -3,13 +3,10 @@ import TrackPlayer, {
   Capability,
   IOSCategory,
   RepeatMode,
-  type Track,
   type UpdateOptions,
 } from 'react-native-track-player';
-import { DATA_SOURCE } from '../config';
-import type { RsmTrack } from '../data';
-import { base44Source, needsResign, signTrack } from '../data/base44Source';
 import { sampleSource } from '../data/sampleSource';
+import type { RsmTrack } from '../data/types';
 import { sessionLog } from './sessionLog';
 
 export const PLAYER_OPTIONS: UpdateOptions = {
@@ -35,8 +32,13 @@ let ready: Promise<void> | null = null;
 let queueSourceName = sampleSource.name;
 export const getQueueSourceName = () => queueSourceName;
 
-// Duration is left to the native player: Base44's duration_seconds is not
-// reliable yet (30 on full-length songs), and a wrong value shows on the lock screen.
+// Counts queue changes, so slow work for an old queue can tell that a newer
+// one has replaced it.
+let queueVersion = 0;
+export const currentQueueVersion = () => queueVersion;
+export const nextQueueVersion = () => ++queueVersion;
+
+// Duration is left to the native player, which reads it from the audio.
 export const toPlayerTrack = (t: RsmTrack) => ({
   id: t.id,
   url: t.audioUrl,
@@ -44,41 +46,9 @@ export const toPlayerTrack = (t: RsmTrack) => ({
   artist: t.artist,
   album: t.album,
   artwork: t.artworkUrl,
-  audioUri: t.audioUri,
-  signedAt: t.signedAt,
 });
 
-const fromPlayerTrack = (t: Track): RsmTrack => ({
-  id: String(t.id),
-  title: t.title ?? '',
-  artist: t.artist ?? '',
-  album: t.album,
-  audioUrl: String(t.url),
-  audioUri: t.audioUri as string | undefined,
-  signedAt: t.signedAt as number | undefined,
-  artworkUrl: t.artwork as string | undefined,
-});
-
-// Real RSM songs when the Base44 catalogue is switched on, else the samples.
-// Signing in alone no longer switches the queue: catalogue playback moves to
-// getSignedAudioUrl separately.
-async function initialQueue(): Promise<RsmTrack[]> {
-  if (DATA_SOURCE === 'base44') {
-    try {
-      const tracks = await base44Source.getQueue();
-      if (tracks.length > 0) {
-        queueSourceName = base44Source.name;
-        return tracks;
-      }
-    } catch (e) {
-      sessionLog.add('error', `Base44 load failed, using samples: ${String((e as Error)?.message ?? e)}`);
-    }
-  }
-  queueSourceName = sampleSource.name;
-  return sampleSource.getQueue();
-}
-
-async function init({ sampleOnly }: { sampleOnly?: boolean }) {
+async function init({ empty }: SetupOptions) {
   await sessionLog.hydrate();
   try {
     await TrackPlayer.setupPlayer({
@@ -98,48 +68,28 @@ async function init({ sampleOnly }: { sampleOnly?: boolean }) {
   // Keep the current queue when the JS side restarts while audio is still
   // playing (Android can recreate the activity around a live service).
   if ((await TrackPlayer.getQueue()).length > 0) return;
-  const queue = await (sampleOnly ? sampleSource.getQueue() : initialQueue());
+  if (empty) return;
+  const queue = await sampleSource.getQueue();
   await TrackPlayer.reset();
   await TrackPlayer.add(queue.map(toPlayerTrack));
   // Loop the queue so a 60-minute locked test never runs out of tracks.
   await TrackPlayer.setRepeatMode(RepeatMode.Queue);
 }
 
-// Swap the queue at runtime, e.g. sample tracks → Base44 tracks after login.
+// Swap the queue for tracks that have fixed audio URLs.
 export async function replaceQueue(tracks: RsmTrack[], sourceName: string) {
-  await setupPlayer();
+  nextQueueVersion();
+  await setupPlayer({ empty: true });
   queueSourceName = sourceName;
   await TrackPlayer.reset();
   await TrackPlayer.add(tracks.map(toPlayerTrack));
   await TrackPlayer.setRepeatMode(RepeatMode.Queue);
 }
 
-// Signed Base44 links last 1 hour. As playback moves on, re-sign the next
-// tracks before they expire so a 60-minute locked session keeps going.
-export async function refreshUpcoming(count = 2) {
-  const queue = await TrackPlayer.getQueue();
-  const active = await TrackPlayer.getActiveTrackIndex();
-  if (active === undefined || queue.length < 2) return;
-  for (let k = 1; k <= count && k < queue.length; k++) {
-    const i = (active + k) % queue.length;
-    if (!needsResign(queue[i])) continue;
-    const fresh = await signTrack(fromPlayerTrack(queue[i]));
-    await TrackPlayer.remove([i]);
-    await TrackPlayer.add(toPlayerTrack(fresh), i);
-  }
-}
+// `empty` leaves the queue empty instead of loading the samples.
+type SetupOptions = { empty?: boolean };
 
-// Re-sign and reload the current track, e.g. after its link expired while paused.
-export async function reloadActiveWithFreshLink() {
-  const t = await TrackPlayer.getActiveTrack();
-  if (!t || typeof t.audioUri !== 'string') return false;
-  const fresh = await signTrack(fromPlayerTrack(t));
-  await TrackPlayer.load(toPlayerTrack(fresh));
-  await TrackPlayer.play();
-  return true;
-}
-
-export function setupPlayer(options: { sampleOnly?: boolean } = {}) {
+export function setupPlayer(options: SetupOptions = {}) {
   if (!ready) {
     ready = init(options).catch(e => {
       ready = null;
@@ -150,6 +100,7 @@ export function setupPlayer(options: { sampleOnly?: boolean } = {}) {
 }
 
 export async function resetPlaybackSession() {
+  nextQueueVersion();
   if (!ready) return;
   await ready;
   try {

@@ -1,0 +1,396 @@
+import TrackPlayer, {
+  RepeatMode,
+  State,
+  type Track,
+} from 'react-native-track-player';
+import {
+  AudioRefused,
+  getSignedAudio,
+  recordStream,
+} from '../data/signedAudio';
+import { currentMemberIsPremium } from '../data/base44Source';
+import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
+
+// Plays the live catalogue. The native queue holds every track, but a track
+// only gets its audio link when it starts, or shortly before when playback
+// runs on into it: the links last ten minutes and belong to one track each
+// (handoff 04). Until then it has a placeholder address that cannot load.
+
+export type CatalogueTrack = {
+  id: string;
+  title: string;
+  artist: string;
+  album?: string;
+  artworkUrl?: string;
+  premium?: boolean;
+};
+
+// Renew a link a minute before the server's ten-minute limit.
+const LINK_LIFE_MS = 9 * 60_000;
+const PREPARE_NEXT_SEC = 20;
+const PREPARE_RETRY_MS = 5_000;
+const RECOVER_EVERY_MS = 5 * 60_000;
+const REFUSAL_MS = 5 * 60_000;
+const STALL_MS = 8_000;
+// How many tracks in a row may turn out to be unplayable before giving up.
+const MAX_REFUSED = 5;
+
+let copies = 0;
+
+export const isCatalogueTrack = (
+  track?: Track,
+): track is Track & { catalogueId: string } =>
+  typeof track?.catalogueId === 'string';
+
+const unresolved = (track: CatalogueTrack): Track => ({
+  id: `${track.id}#${++copies}`,
+  catalogueId: track.id,
+  url: `https://unresolved.invalid/${track.id}`,
+  title: track.title,
+  artist: track.artist,
+  album: track.album,
+  artwork: track.artworkUrl,
+  premium: track.premium === true,
+});
+
+// Another copy of a queued track. It must not share the original's link.
+export function queueCopy(track: Track): Track {
+  if (!isCatalogueTrack(track))
+    return { ...track, id: `${track.id}-queued-${++copies}` };
+  return unresolved({
+    id: String(track.catalogueId),
+    title: track.title ?? '',
+    artist: track.artist ?? '',
+    album: track.album,
+    artworkUrl: track.artwork,
+    premium: track.premium,
+  });
+}
+
+const isStale = (track: Track) =>
+  !track.resolved ||
+  (typeof track.signedAt === 'number' &&
+    Date.now() - track.signedAt > LINK_LIFE_MS);
+
+// --- Notices ----------------------------------------------------------------
+
+export type PlaybackNotice = { title: string; reason: AudioRefused['reason'] };
+const noticeListeners = new Set<(notice: PlaybackNotice) => void>();
+
+export function onTrackSkipped(listener: (notice: PlaybackNotice) => void) {
+  noticeListeners.add(listener);
+  return () => {
+    noticeListeners.delete(listener);
+  };
+}
+
+const notifySkipped = (track: Track, error: AudioRefused) =>
+  noticeListeners.forEach(listener =>
+    listener({ title: track.title ?? 'This track', reason: error.reason }),
+  );
+
+// --- Links ------------------------------------------------------------------
+
+// Remember refusals for a while, so moving back and forth in a queue does not
+// keep asking for a track the server has already refused.
+const refusals = new Map<string, { at: number; error: AudioRefused }>();
+
+async function resolve(track: Track): Promise<Track> {
+  const id = String(track.catalogueId);
+  const key = `${id}/${currentMemberIsPremium()}`;
+  const refused = refusals.get(key);
+  if (refused && Date.now() - refused.at < REFUSAL_MS) throw refused.error;
+  try {
+    const audio = await getSignedAudio(id, track.premium === true);
+    return {
+      ...track,
+      url: audio.url,
+      resolved: true,
+      signedAt: audio.signedAt,
+      isPreview: audio.isPreview,
+      previewSeconds: audio.previewSeconds,
+    };
+  } catch (error) {
+    if (error instanceof AudioRefused)
+      refusals.set(key, { at: Date.now(), error });
+    throw error;
+  }
+}
+
+async function neighbour(step: 1 | -1) {
+  const [queue, active, repeat] = await Promise.all([
+    TrackPlayer.getQueue(),
+    TrackPlayer.getActiveTrackIndex(),
+    TrackPlayer.getRepeatMode(),
+  ]);
+  if (active === undefined) return undefined;
+  let index = active + step;
+  if (repeat === RepeatMode.Queue)
+    index = (index + queue.length) % queue.length;
+  if (index === active || !queue[index]) return undefined;
+  return { index, track: queue[index] };
+}
+
+async function replaceInQueue(track: Track) {
+  const queue = await TrackPlayer.getQueue();
+  const index = queue.findIndex(item => item.id === track.id);
+  // Gone, or already playing: the active track is only ever reloaded.
+  if (index < 0 || index === (await TrackPlayer.getActiveTrackIndex())) return;
+  await TrackPlayer.remove([index]);
+  await TrackPlayer.add(track, index);
+}
+
+// Makes the next (or previous) track playable and drops tracks the member
+// cannot play on the way. Returns false when nothing is left to play there.
+let preparing: Promise<boolean> | null = null;
+export async function prepareNeighbour(step: 1 | -1): Promise<boolean> {
+  // One at a time, so two callers never edit the same part of the queue.
+  while (preparing) await preparing.catch(() => {});
+  const run = prepare(step);
+  preparing = run;
+  try {
+    return await run;
+  } finally {
+    if (preparing === run) preparing = null;
+  }
+}
+
+async function prepare(step: 1 | -1): Promise<boolean> {
+  const version = currentQueueVersion();
+  for (let refused = 0; refused < MAX_REFUSED; refused++) {
+    const next = await neighbour(step);
+    if (!next) return false;
+    if (!isCatalogueTrack(next.track) || !isStale(next.track)) return true;
+    try {
+      const fresh = await resolve(next.track);
+      if (version !== currentQueueVersion()) return false;
+      await replaceInQueue(fresh);
+      return true;
+    } catch (error) {
+      if (!(error instanceof AudioRefused)) throw error;
+      if (version !== currentQueueVersion()) return false;
+      const queue = await TrackPlayer.getQueue();
+      const index = queue.findIndex(item => item.id === next.track.id);
+      if (index < 0 || index === (await TrackPlayer.getActiveTrackIndex()))
+        return false;
+      await TrackPlayer.remove([index]);
+      notifySkipped(next.track, error);
+    }
+  }
+  return false;
+}
+
+// --- Starting a queue -------------------------------------------------------
+
+// Starts a new queue. With `start` the member picked that track, and a refusal
+// is thrown to the caller; otherwise the first playable track starts. Returns
+// false when a newer request took over.
+export async function playCatalogue(
+  list: CatalogueTrack[],
+  { start, shuffle }: { start?: number; shuffle?: boolean } = {},
+): Promise<boolean> {
+  const version = nextQueueVersion();
+  const tracks = [...list];
+  if (shuffle)
+    for (let index = tracks.length - 1; index > 0; index--) {
+      const pick = Math.floor(Math.random() * (index + 1));
+      [tracks[index], tracks[pick]] = [tracks[pick], tracks[index]];
+    }
+  const queue = tracks.map(unresolved);
+  let first: Track | undefined;
+  let index = start ?? 0;
+  let refusal: AudioRefused | undefined;
+  for (let refused = 0; !first && refused < MAX_REFUSED; refused++) {
+    if (!queue[index]) break;
+    try {
+      first = await resolve(queue[index]);
+    } catch (error) {
+      if (start !== undefined || !(error instanceof AudioRefused)) throw error;
+      refusal = refusal ?? error;
+      queue.splice(index, 1);
+    }
+  }
+  if (version !== currentQueueVersion()) return false;
+  if (!first) throw refusal ?? new AudioRefused('unavailable');
+
+  await setupPlayer({ empty: true });
+  if (version !== currentQueueVersion()) return false;
+  forgetPlayback();
+  await TrackPlayer.reset();
+  await TrackPlayer.setRepeatMode(RepeatMode.Off);
+  // The playable track goes in first so the player never loads a placeholder.
+  await TrackPlayer.add([first, ...queue.slice(index + 1)]);
+  if (index > 0) await TrackPlayer.add(queue.slice(0, index), 0);
+  await TrackPlayer.play();
+  return true;
+}
+
+// --- Playing on -------------------------------------------------------------
+
+// The queue entry whose play start was recorded. Undefined until this run of
+// the app's code has started something itself.
+let recordedId: string | undefined;
+let lastPosition: { id: string; at: number } | undefined;
+let lastPrepare = 0;
+let lastRecovery: { id: string; at: number } | undefined;
+
+function forgetPlayback() {
+  recordedId = '';
+  lastPosition = undefined;
+  lastPrepare = 0;
+  lastRecovery = undefined;
+}
+
+// Loads the active track again with a new link and continues where it was.
+async function reloadActive(play: boolean) {
+  const track = await TrackPlayer.getActiveTrack();
+  if (!isCatalogueTrack(track)) return false;
+  const version = currentQueueVersion();
+  const fresh = await resolve(track);
+  if (
+    version !== currentQueueVersion() ||
+    (await TrackPlayer.getActiveTrack())?.id !== track.id
+  )
+    return false;
+  const position =
+    lastPosition && lastPosition.id === track.id ? lastPosition.at : 0;
+  await TrackPlayer.load(fresh);
+  if (position > 1) await TrackPlayer.seekTo(position);
+  if (play) await TrackPlayer.play();
+  return true;
+}
+
+async function fullyBuffered() {
+  const { buffered, duration } = await TrackPlayer.getProgress();
+  return duration > 0 && buffered >= duration - 1;
+}
+
+// Play, for every play button and remote control. Renews the link when the
+// track was paused for too long to continue on it.
+export async function resume() {
+  const track = await TrackPlayer.getActiveTrack();
+  if (!isCatalogueTrack(track)) {
+    await TrackPlayer.play();
+    return;
+  }
+  const { state } = await TrackPlayer.getPlaybackState();
+  if (state === State.Ended) {
+    // Playing a finished track again is a new play.
+    recordedId = '';
+    lastPosition = undefined;
+    if (isStale(track)) await reloadActive(true);
+    else {
+      await TrackPlayer.seekTo(0);
+      await TrackPlayer.play();
+    }
+    return;
+  }
+  if (state === State.Error || !track.resolved) {
+    await reloadActive(true);
+    return;
+  }
+  if (isStale(track) && !(await fullyBuffered())) {
+    try {
+      await reloadActive(true);
+      return;
+    } catch {
+      // Keep going on what is already buffered (handoff 08, section 3).
+    }
+  }
+  await TrackPlayer.play();
+}
+
+// Moves past an active track that the member cannot play.
+async function leaveActive(track: Track, error: AudioRefused) {
+  notifySkipped(track, error);
+  if (!(await prepareNeighbour(1))) return;
+  const queue = await TrackPlayer.getQueue();
+  if ((await TrackPlayer.getActiveTrack())?.id !== track.id) return;
+  await TrackPlayer.skipToNext();
+  await TrackPlayer.play();
+  const index = queue.findIndex(item => item.id === track.id);
+  if (index >= 0) await TrackPlayer.remove([index]);
+}
+
+// A track failed to load: its link expired, or playback ran into a track that
+// had no link yet. Try once with a new link, then leave the error to the
+// player. Returns whether playback was recovered.
+export async function recoverPlayback(): Promise<boolean> {
+  const track = await TrackPlayer.getActiveTrack();
+  if (!isCatalogueTrack(track)) return false;
+  if (track.resolved) {
+    if (
+      lastRecovery &&
+      lastRecovery.id === track.id &&
+      Date.now() - lastRecovery.at < RECOVER_EVERY_MS
+    )
+      return false;
+    lastRecovery = { id: String(track.id), at: Date.now() };
+  }
+  try {
+    return await reloadActive(await TrackPlayer.getPlayWhenReady());
+  } catch (error) {
+    if (!(error instanceof AudioRefused)) throw error;
+    await leaveActive(track, error);
+    return false;
+  }
+}
+
+// Some players wait for data instead of failing when a link has expired.
+let stallTimer: ReturnType<typeof setTimeout> | undefined;
+export function watchStall(state: State) {
+  clearTimeout(stallTimer);
+  if (state !== State.Buffering && state !== State.Loading) return;
+  stallTimer = setTimeout(async () => {
+    try {
+      const track = await TrackPlayer.getActiveTrack();
+      if (isCatalogueTrack(track) && track.resolved && isStale(track))
+        await recoverPlayback();
+    } catch {
+      // The player keeps waiting; the member can still retry.
+    }
+  }, STALL_MS);
+}
+
+// A preview may not repeat on its own (handoff 04, section 6).
+export async function limitPreviewRepeat() {
+  const [track, repeat, queue] = await Promise.all([
+    TrackPlayer.getActiveTrack(),
+    TrackPlayer.getRepeatMode(),
+    TrackPlayer.getQueue(),
+  ]);
+  if (
+    track?.isPreview &&
+    (repeat === RepeatMode.Track ||
+      (repeat === RepeatMode.Queue && queue.length === 1))
+  )
+    await TrackPlayer.setRepeatMode(RepeatMode.Off);
+}
+
+// Called about once a second while audio is playing.
+export async function onPlaying(position: number, duration: number) {
+  const track = await TrackPlayer.getActiveTrack();
+  if (!isCatalogueTrack(track) || !track.resolved) return;
+  const id = String(track.id);
+  lastPosition = { id, at: position };
+
+  if (recordedId !== id) {
+    // With no history and a track well under way, the app's code restarted
+    // around a running player: this play was already recorded.
+    const alreadyRunning = recordedId === undefined && position > 10;
+    recordedId = id;
+    if (!alreadyRunning && !track.isPreview)
+      recordStream(String(track.catalogueId));
+  }
+
+  if (
+    duration > 0 &&
+    duration - position <= PREPARE_NEXT_SEC &&
+    Date.now() - lastPrepare > PREPARE_RETRY_MS &&
+    (await TrackPlayer.getRepeatMode()) !== RepeatMode.Track
+  ) {
+    lastPrepare = Date.now();
+    // A failure here is retried on a later tick, then when the track starts.
+    await prepareNeighbour(1).catch(() => {});
+  }
+}

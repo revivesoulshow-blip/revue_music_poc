@@ -36,7 +36,7 @@ import { StatusBanner } from '../../states/presentation/StatusBanner';
 import { useConnectivity } from '../../states/useConnectivity';
 import { SearchScreen } from '../../search/presentation/SearchScreen';
 import { colors, radius } from '../../../theme';
-import { useCatalog } from '../../../catalog/CatalogProvider';
+import { useCatalog, useCatalogSource } from '../../../catalog/CatalogProvider';
 import { useHomePlayback } from '../useHomePlayback';
 import { HomeDock, type BrowseTab } from './HomeDock';
 import {
@@ -119,7 +119,7 @@ export function BrowseHomeScreen({
       hide.remove();
     };
   }, []);
-  const playback = useHomePlayback();
+  const playback = useHomePlayback(useCatalogSource().kind === 'live');
   const catalog = useCatalog('home', source => source.home());
   const home = catalog.data;
   const status =

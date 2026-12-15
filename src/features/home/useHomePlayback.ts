@@ -5,7 +5,9 @@ import { sampleSource } from '../../data/sampleSource';
 import { replaceQueue, setupPlayer } from '../../player/setup';
 import { sessionLog } from '../../player/sessionLog';
 
-export function useHomePlayback() {
+// Prepares the player. Signed-in members start with an empty player; only the
+// design preview loads the sample queue.
+export function useHomePlayback(live: boolean) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(
     'loading',
   );
@@ -19,7 +21,11 @@ export function useHomePlayback() {
     let active = true;
     async function loadSamples() {
       try {
-        await setupPlayer({ sampleOnly: true });
+        await setupPlayer({ empty: live });
+        if (live) {
+          if (active) setStatus('ready');
+          return;
+        }
         const [tracks, queue] = await Promise.all([
           sampleSource.getQueue(),
           TrackPlayer.getQueue(),
@@ -35,7 +41,7 @@ export function useHomePlayback() {
         }
         if (active) setStatus('ready');
       } catch (error) {
-        sessionLog.add('error', `Home sample queue failed: ${String(error)}`);
+        sessionLog.add('error', `Home player setup failed: ${String(error)}`);
         if (active) setStatus('error');
       }
     }
@@ -44,7 +50,7 @@ export function useHomePlayback() {
     return () => {
       active = false;
     };
-  }, [attempt]);
+  }, [attempt, live]);
 
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
