@@ -6,6 +6,7 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import type { CatalogRoute } from '../../../catalog/catalogTypes';
 import { colors, radius } from '../../../theme';
 
 export const detailType = StyleSheet.create({
@@ -96,14 +97,20 @@ export function DetailIcon({
   );
 }
 
+const optionsName = {
+  album: 'Album options',
+  artist: 'Artist options',
+  playlist: 'Playlist options',
+};
+
 export function DetailBar({
   top,
-  album,
+  kind,
   onBack,
   onOptions,
 }: {
   top: number;
-  album?: boolean;
+  kind: CatalogRoute['kind'];
   onBack: () => void;
   onOptions: () => void;
 }) {
@@ -117,7 +124,7 @@ export function DetailBar({
         onPress={onBack}
       />
       <DetailIcon
-        name={album ? 'Album options' : 'Artist options'}
+        name={optionsName[kind]}
         image={require('../../player/assets/more.png')}
         size={22}
         circle
@@ -128,7 +135,7 @@ export function DetailBar({
 }
 
 export function DetailActions({
-  album,
+  kind,
   onShare,
   onOptions,
   favorite,
@@ -138,11 +145,11 @@ export function DetailActions({
   onPlay,
   onShuffle,
 }: {
-  album?: boolean;
+  kind: CatalogRoute['kind'];
   onShare: () => void;
   onOptions?: () => void;
-  favorite: boolean;
-  // Left out where albums and artists cannot be favorites.
+  favorite?: boolean;
+  // Left out where this cannot be a favorite.
   onFavorite?: () => void;
   saved?: boolean;
   onSave?: () => void;
@@ -154,7 +161,7 @@ export function DetailActions({
     : require('../assets/heart-outline.png');
   return (
     <View style={styles.actions}>
-      {album ? (
+      {kind !== 'artist' ? (
         <>
           {onFavorite && (
             <DetailIcon
@@ -175,7 +182,7 @@ export function DetailActions({
             />
           )}
           <DetailIcon
-            name="Album options"
+            name={optionsName[kind]}
             image={require('../../player/assets/more.png')}
             size={22}
             onPress={onOptions}

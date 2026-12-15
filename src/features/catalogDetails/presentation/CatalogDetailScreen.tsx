@@ -1,4 +1,3 @@
-import { useToast } from '../../../components/Toast';
 import { useState } from 'react';
 import {
   Image,
@@ -9,6 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
+import { useToast } from '../../../components/Toast';
 import { useLibrary } from '../../library/LibraryContext';
 import { LibraryArt } from '../../library/presentation/LibraryParts';
 import { OptionsSheet } from '../../library/presentation/LibrarySheets';
@@ -21,6 +21,7 @@ import type {
   AlbumDetail,
   ArtistDetail,
   CatalogRoute,
+  PlaylistDetail,
 } from '../../../catalog/catalogTypes';
 import { useCatalog, useCatalogSource } from '../../../catalog/CatalogProvider';
 import { CatalogStatus } from '../../states/presentation/CatalogStatus';
@@ -35,6 +36,14 @@ import {
   CatalogTrackOptions,
   type CatalogOptionTrack,
 } from './CatalogTrackOptions';
+import { PlaylistContent } from './PlaylistContent';
+import { PremiumBadge } from './PremiumBadge';
+
+const notFound = {
+  album: 'Album not found',
+  artist: 'Artist not found',
+  playlist: 'Playlist not found',
+};
 
 type Props = {
   route: CatalogRoute;
@@ -61,16 +70,20 @@ export function CatalogDetailScreen({
   // Saved albums are deferred by RSM (handoff B2): only the design preview
   // shows the Save control.
   const canSave = useCatalogSource().kind === 'preview';
-  const load = useCatalog<AlbumDetail | ArtistDetail | undefined>(
-    `${route.kind}:${route.id ?? route.title}`,
-    source =>
-      route.kind === 'album' ? source.album(route) : source.artist(route),
+  const load = useCatalog<
+    AlbumDetail | ArtistDetail | PlaylistDetail | undefined
+  >(`${route.kind}:${route.id ?? route.title}`, source =>
+    source[route.kind](route),
   );
   const loaded = load.status === 'ready' ? load.data : undefined;
   const album =
     route.kind === 'album' ? (loaded as AlbumDetail | undefined) : undefined;
   const artist =
     route.kind === 'artist' ? (loaded as ArtistDetail | undefined) : undefined;
+  const playlist =
+    route.kind === 'playlist'
+      ? (loaded as PlaylistDetail | undefined)
+      : undefined;
   const subject = album
     ? {
         title: album.title,
@@ -85,7 +98,10 @@ export function CatalogDetailScreen({
         artwork: artist.portrait,
         collection: 'artists' as const,
       }
+    : playlist
+    ? { ...playlist, collection: undefined }
     : undefined;
+  const collection = subject?.collection;
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -98,11 +114,11 @@ export function CatalogDetailScreen({
             <CatalogStatus
               load={load}
               missing={{
-                title:
-                  route.kind === 'album'
-                    ? 'Album not found'
-                    : 'Artist not found',
-                message: `“${route.title}” isn’t in the catalogue right now.`,
+                title: notFound[route.kind],
+                message:
+                  route.kind === 'playlist'
+                    ? `“${route.title}” was deleted or is now private.`
+                    : `“${route.title}” isn’t in the catalogue right now.`,
               }}
             >
               {() => null}
@@ -129,10 +145,20 @@ export function CatalogDetailScreen({
             onTrackOptions={setTrackOptions}
           />
         )}
+        {playlist && (
+          <PlaylistContent
+            playlist={playlist}
+            topInset={topInset}
+            premium={premium}
+            onShare={share}
+            onOptions={() => setShowDetails(true)}
+            onTrackOptions={setTrackOptions}
+          />
+        )}
       </ScrollView>
       <DetailBar
         top={topInset}
-        album={!!album}
+        kind={route.kind}
         onBack={onBack}
         onOptions={() => setShowDetails(true)}
       />
@@ -145,18 +171,16 @@ export function CatalogDetailScreen({
           artwork={<LibraryArt artwork={subject.artwork} size={48} />}
           options={[
             // The backend has favorites for songs only (handoff 05).
-            ...(library.live
+            ...(library.live || !collection
               ? []
               : [
                   {
-                    title: library.data[subject.collection].includes(
-                      subject.title,
-                    )
+                    title: library.data[collection].includes(subject.title)
                       ? 'Remove from Favorites'
                       : 'Add to Favorites',
                     icon: require('../../player/assets/option-heart.png'),
                     onPress: () => {
-                      library.toggle(subject.collection, subject.title);
+                      library.toggle(collection, subject.title);
                       setShowDetails(false);
                     },
                   },
@@ -241,6 +265,7 @@ function ArtistContent({
         </View>
       </View>
       <DetailActions
+        kind="artist"
         onShare={onShare}
         favorite={data.artists.includes(artist.name)}
         onFavorite={live ? undefined : () => toggle('artists', artist.name)}
@@ -453,7 +478,7 @@ function AlbumContent({
         <Text style={detailType.caption}>{albumSummary(album)}</Text>
       </View>
       <DetailActions
-        album
+        kind="album"
         onShare={onShare}
         onOptions={onOptions}
         favorite={data.albums.includes(album.title)}
@@ -509,16 +534,7 @@ function AlbumContent({
                     </Text>
                     <Text style={detailType.caption}>{track.duration}</Text>
                   </View>
-                  {locked && (
-                    <View style={styles.premiumBadge}>
-                      <Image
-                        source={require('../../home/assets/lock.png')}
-                        style={styles.lock}
-                        accessible={false}
-                      />
-                      <Text style={detailType.overline}>PREMIUM</Text>
-                    </View>
-                  )}
+                  {locked && <PremiumBadge />}
                 </Pressable>
                 <DetailIcon
                   name={`Options for ${track.title}`}
@@ -659,16 +675,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     paddingLeft: 6,
   },
-  premiumBadge: {
-    backgroundColor: colors.primaryTint,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: radius.sm,
-  },
-  lock: { width: 12, height: 12 },
   levels: { flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   level: { width: 3, borderRadius: 1.5, backgroundColor: colors.primary },
 });
