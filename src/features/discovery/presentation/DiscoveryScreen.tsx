@@ -21,6 +21,7 @@ import {
 import { CatalogStatus } from '../../states/presentation/CatalogStatus';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
+import { usePlayCatalogue } from '../../player/CataloguePlayback';
 import { DetailIcon } from '../../catalogDetails/presentation/DetailControls';
 import { type } from '../../home/presentation/homeStyles';
 import type { BrowseRoute, DiscoveryRoute } from '../discoveryRoutes';
@@ -209,6 +210,7 @@ function GenrePage({
 
   const toast = useToast();
   const featured = () => toast.defer('Featured playlists');
+  const catalogue = usePlayCatalogue();
   return (
     <>
       <View style={styles.hero}>
@@ -239,9 +241,13 @@ function GenrePage({
             name={`Shuffle ${genre.title}`}
             image={require('../../catalogDetails/assets/shuffle.png')}
             size={24}
-            onPress={() => toast.defer('Catalogue playback')}
+            onPress={() => catalogue.genre(ref, { shuffle: true })}
           />
-          <PlayDisc title={genre.title} large />
+          <PlayDisc
+            title={genre.title}
+            large
+            onPlay={() => catalogue.genre(ref)}
+          />
         </View>
       </View>
       {content.releases.length ? (
@@ -394,6 +400,7 @@ function ReleaseGrid({
   carousel,
 }: Pick<Props, 'onOpen'> & { items: Cover[]; carousel?: boolean }) {
   const { width } = useWindowDimensions();
+  const catalogue = usePlayCatalogue();
   const tileWidth = carousel ? 160 : (width - 48 - 22) / 2;
   const tiles = items.map(item => (
     <View key={item.id ?? item.title} style={{ width: tileWidth }}>
@@ -418,7 +425,7 @@ function ReleaseGrid({
         </Text>
       </Pressable>
       <View style={[styles.releasePlay, { top: tileWidth - 50 }]}>
-        <PlayDisc title={item.title} />
+        <PlayDisc title={item.title} onPlay={() => catalogue.album(item)} />
       </View>
     </View>
   ));
@@ -436,15 +443,22 @@ function ReleaseGrid({
   );
 }
 
-function PlayDisc({ title, large }: { title: string; large?: boolean }) {
-  const toast = useToast();
+function PlayDisc({
+  title,
+  large,
+  onPlay,
+}: {
+  title: string;
+  large?: boolean;
+  onPlay: () => void;
+}) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Play ${title}`}
       onPress={event => {
         event.stopPropagation();
-        toast.defer('Catalogue playback');
+        onPlay();
       }}
       style={[styles.disc, large && styles.largeDisc]}
     >
@@ -493,33 +507,41 @@ function TrackList({
   tracks: TrackCover[];
   ranked?: boolean;
 }) {
+  const catalogue = usePlayCatalogue();
   const [options, setOptions] = useState<Cover>();
 
   return (
     <View>
       {tracks.map((track, index) => (
         <View key={track.id ?? track.title} style={styles.track}>
-          {ranked && (
-            <Text
-              accessibilityLabel={`Rank ${index + 1}`}
-              style={[type.strong, styles.rank, index < 3 && styles.amber]}
-            >
-              {index + 1}
-            </Text>
-          )}
-          <Image
-            source={track.artwork}
-            style={styles.trackCover}
-            accessible={false}
-          />
-          <View style={styles.fluid}>
-            <Text numberOfLines={1} style={type.strong}>
-              {track.title}
-            </Text>
-            <Text numberOfLines={1} style={type.caption}>
-              {track.subtitle}
-            </Text>
-          </View>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Play ${track.title} by ${track.subtitle}`}
+            onPress={() => catalogue.tracks(tracks, { start: index })}
+            style={styles.trackPlay}
+          >
+            {ranked && (
+              <Text
+                accessibilityLabel={`Rank ${index + 1}`}
+                style={[type.strong, styles.rank, index < 3 && styles.amber]}
+              >
+                {index + 1}
+              </Text>
+            )}
+            <Image
+              source={track.artwork}
+              style={styles.trackCover}
+              accessible={false}
+            />
+            <View style={styles.fluid}>
+              <Text numberOfLines={1} style={type.strong}>
+                {track.title}
+              </Text>
+              <Text numberOfLines={1} style={type.caption}>
+                {track.subtitle}
+              </Text>
+            </View>
+          </Pressable>
           <DetailIcon
             name={`More options for ${track.title}`}
             image={require('../../catalogDetails/assets/track-more.png')}
@@ -642,6 +664,13 @@ const styles = StyleSheet.create({
   playLarge: { width: 24, height: 24 },
   playSmall: { width: 18.182, height: 18.182 },
   ranked: { marginHorizontal: 24, marginTop: 18 },
+  trackPlay: {
+    flex: 1,
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   track: { flexDirection: 'row', minHeight: 64, alignItems: 'center', gap: 8 },
   rank: { color: colors.textMuted, width: 24, textAlign: 'center' },
   trackCover: { height: 48, width: 48, borderRadius: radius.md },

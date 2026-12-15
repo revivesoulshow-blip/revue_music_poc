@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { useToast } from '../../../components/Toast';
+import { usePlayCatalogue } from '../../player/CataloguePlayback';
 import {
   Image,
   Pressable,
@@ -27,7 +28,7 @@ export function FeaturedRelease({
   onOpen: () => void;
   dimmed?: boolean;
 }) {
-  const toast = useToast();
+  const catalogue = usePlayCatalogue();
   return (
     <View style={[styles.hero, dimmed && styles.dimmed]}>
       <CoverBackdrop
@@ -60,7 +61,7 @@ export function FeaturedRelease({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Play ${featuredRelease.title}`}
-        onPress={() => toast.defer('Catalogue playback')}
+        onPress={() => catalogue.album(featuredRelease)}
         style={[styles.disc, styles.heroDisc]}
       >
         <Image
@@ -129,6 +130,7 @@ export function CoverCarousel({
   dimmed?: boolean;
 }) {
   const toast = useToast();
+  const catalogue = usePlayCatalogue();
   const featured = () => toast.defer('Featured playlists');
   return (
     <Section
@@ -162,9 +164,8 @@ export function CoverCarousel({
                 accessibilityLabel={`Play ${item.title}`}
                 onPress={event => {
                   event.stopPropagation();
-                  toast.defer(
-                    playlist ? 'Featured playlists' : 'Catalogue playback',
-                  );
+                  if (playlist) catalogue.playlist(item);
+                  else catalogue.album(item);
                 }}
                 style={[styles.disc, styles.coverDisc]}
               >
@@ -237,35 +238,43 @@ export function PopularTracks({
   premium: boolean;
   onSeeAll: () => void;
 }) {
+  const catalogue = usePlayCatalogue();
   const [options, setOptions] = useState<Cover>();
   return (
     <Section title="Popular Tracks" onSeeAll={onSeeAll}>
       <View style={styles.trackList}>
-        {popularTracks.map(track => (
+        {popularTracks.map((track, index) => (
           <View key={track.id ?? track.title} style={styles.track}>
-            <Image
-              source={track.artwork}
-              style={styles.trackArt}
-              accessible={false}
-            />
-            <View style={styles.trackText}>
-              <Text numberOfLines={1} style={type.strong}>
-                {track.title}
-              </Text>
-              <Text numberOfLines={1} style={type.caption}>
-                {track.subtitle}
-              </Text>
-            </View>
-            {track.premium && !premium && (
-              <View style={styles.premiumBadge}>
-                <Image
-                  source={require('../assets/lock.png')}
-                  style={styles.lock}
-                  accessible={false}
-                />
-                <Text style={type.overline}>PREMIUM</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Play ${track.title} by ${track.subtitle}`}
+              onPress={() => catalogue.tracks(popularTracks, { start: index })}
+              style={styles.trackPlay}
+            >
+              <Image
+                source={track.artwork}
+                style={styles.trackArt}
+                accessible={false}
+              />
+              <View style={styles.trackText}>
+                <Text numberOfLines={1} style={type.strong}>
+                  {track.title}
+                </Text>
+                <Text numberOfLines={1} style={type.caption}>
+                  {track.subtitle}
+                </Text>
               </View>
-            )}
+              {track.premium && !premium && (
+                <View style={styles.premiumBadge}>
+                  <Image
+                    source={require('../assets/lock.png')}
+                    style={styles.lock}
+                    accessible={false}
+                  />
+                  <Text style={type.overline}>PREMIUM</Text>
+                </View>
+              )}
+            </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`More options for ${track.title}`}
@@ -361,6 +370,13 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   trackList: { paddingHorizontal: 24, gap: 4 },
+  trackPlay: {
+    flex: 1,
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   track: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: 8 },
   trackArt: { width: 48, height: 48, borderRadius: radius.md },
   trackText: { flex: 1, gap: 2 },

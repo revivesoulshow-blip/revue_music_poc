@@ -4,7 +4,6 @@ import {
   BackHandler,
   Image,
   Keyboard,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,6 +20,8 @@ import type {
 import { useCatalog, useCatalogSource } from '../../../catalog/CatalogProvider';
 import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { CoverBackdrop } from '../../../components/CoverBackdrop';
+import { usePlayCatalogue } from '../../player/CataloguePlayback';
+import { PremiumSheet } from '../../player/presentation/PremiumSheet';
 import {
   describe,
   filters,
@@ -64,9 +65,11 @@ export function SearchScreen({
   const [trackOptions, setTrackOptions] = useState<SearchItem>();
   const search = useCatalog('search', source => source.searchIndex());
   const index = search.data;
+  const live = useCatalogSource().kind === 'live';
+  const catalogue = usePlayCatalogue();
   // Only the design preview starts with example searches.
   const { recent, remember, clear } = useRecentSearches(
-    useCatalogSource().kind === 'preview' ? sampleRecents : [],
+    !live ? sampleRecents : [],
   );
   const active = focused || query.length > 0;
   const term = query.trim();
@@ -115,22 +118,36 @@ export function SearchScreen({
     return () => back.remove();
   }, [query, focused, foreground, onBack]);
 
-  function deferResult(item: SearchItem) {
+  function playResult(item: SearchItem) {
     Keyboard.dismiss();
     input.current?.blur();
     remember(item.title);
+    if (live && item.kind === 'Songs') {
+      const songs = chosen.filter(result => result.kind === 'Songs');
+      catalogue.tracks(songs, { start: songs.indexOf(item) });
+      return;
+    }
+    if (live && item.kind === 'Albums') {
+      catalogue.album(item);
+      return;
+    }
+    if (live && item.kind === 'Playlists') {
+      catalogue.playlist(item);
+      return;
+    }
     toast.defer(
       item.kind === 'Playlists' ? 'Featured playlists' : 'Catalogue playback',
     );
   }
 
   function openResult(item: SearchItem) {
-    if (item.premium && !premium) {
+    // Live, the server decides: a Standard member may get a preview.
+    if (item.premium && !premium && !live) {
       openPremium(item);
       return;
     }
     if (item.kind !== 'Albums' && item.kind !== 'Artists') {
-      deferResult(item);
+      playResult(item);
       return;
     }
     Keyboard.dismiss();
@@ -308,7 +325,7 @@ export function SearchScreen({
                 filter={filter}
                 premium={premium}
                 onFilter={setFilter}
-                onPremium={openPremium}
+                onPremium={live ? playResult : openPremium}
                 onOpen={openResult}
                 onTrackOptions={item => {
                   input.current?.blur();
@@ -316,9 +333,9 @@ export function SearchScreen({
                   setTrackOptions(item);
                 }}
                 onPlay={item =>
-                  item.premium && !premium
+                  item.premium && !premium && !live
                     ? openPremium(item)
-                    : deferResult(item)
+                    : playResult(item)
                 }
               />
             ) : (
@@ -688,63 +705,6 @@ function ResultRow({
   );
 }
 
-function PremiumSheet({
-  item,
-  bottomInset,
-  onClose,
-}: {
-  item: SearchItem;
-  bottomInset: number;
-  onClose: () => void;
-}) {
-  return (
-    <Modal animationType="fade" transparent visible onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <Pressable
-          accessibilityLabel="Close Premium track"
-          accessibilityRole="button"
-          onPress={onClose}
-          style={StyleSheet.absoluteFill}
-        />
-        <View
-          accessibilityViewIsModal
-          style={[styles.sheet, { paddingBottom: bottomInset + 7 }]}
-        >
-          <View style={styles.grabber} />
-          <View style={styles.sheetArtwork}>
-            <Image
-              source={item.artwork}
-              style={styles.sheetCover}
-              accessible={false}
-            />
-            <View style={styles.topPlay}>
-              <Image
-                source={require('../assets/premium-lock.png')}
-                style={styles.sheetLock}
-                accessible={false}
-              />
-            </View>
-          </View>
-          <Text accessibilityRole="header" style={styles.heading}>
-            Premium track
-          </Text>
-          <Text style={[styles.body, styles.center, styles.sheetText]}>
-            {item.title} by {item.subtitle} is available to Premium members.
-            Your account has Standard access.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onClose}
-            style={styles.gotIt}
-          >
-            <Text style={styles.strong}>Got it</Text>
-          </Pressable>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   title: {
@@ -959,50 +919,4 @@ const styles = StyleSheet.create({
   artists: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   artist: { maxWidth: 110, minWidth: 86, alignItems: 'center', gap: 12 },
   artistArt: { width: 72, height: 72, borderRadius: 36 },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0, 0, 0, 0.58)',
-  },
-  sheet: {
-    paddingHorizontal: 24,
-    paddingTop: 10,
-    alignItems: 'center',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderWidth: 1,
-    borderColor: colors.cardBorder,
-    backgroundColor: colors.card,
-  },
-  grabber: {
-    width: 36,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: '#63636b',
-    marginBottom: 24,
-  },
-  sheetArtwork: {
-    width: 120,
-    height: 120,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
-  },
-  sheetCover: {
-    width: 120,
-    height: 120,
-    borderRadius: radius.lg,
-    position: 'absolute',
-  },
-  sheetLock: { width: 22, height: 22 },
-  sheetText: { marginTop: 8, color: colors.textMuted },
-  gotIt: {
-    backgroundColor: colors.elevated,
-    borderRadius: radius.lg,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 52,
-    marginTop: 28,
-  },
 });
