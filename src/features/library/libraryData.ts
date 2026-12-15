@@ -18,7 +18,13 @@ export type LibrarySong = {
   artwork: ImageSourcePropType;
   sample?: RsmTrack;
 };
-export type LibraryPlaylist = { id: string; title: string; songs: string[] };
+export type LibraryPlaylist = {
+  id: string;
+  title: string;
+  songs: string[];
+  // Someone else's playlist that this member helps edit.
+  shared?: boolean;
+};
 export type LocalLibrary = {
   songs: string[];
   artists: string[];
