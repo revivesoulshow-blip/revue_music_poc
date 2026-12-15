@@ -108,6 +108,52 @@ export async function invokeBase44Function<T>(name: string, data: object = {}) {
   return (await res.json()) as T;
 }
 
+// --- Entities ---------------------------------------------------------------
+// The array form of the SDK's list() / filter(): GET /entities/{Entity} with q
+// (a JSON filter), sort ("-field" for descending), limit and skip.
+
+export type EntityQuery = {
+  q?: Record<string, unknown>;
+  sort?: string;
+  limit?: number;
+  skip?: number;
+};
+
+const queryString = (params: Record<string, string | number | undefined>) =>
+  Object.entries(params)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`)
+    .join('&');
+
+export async function queryEntity<T = Base44Record>(
+  entity: string,
+  { q, sort, limit, skip }: EntityQuery = {},
+): Promise<T[]> {
+  const query = queryString({ q: q ? JSON.stringify(q) : undefined, sort, limit, skip });
+  const res = await authorized(`/entities/${entity}${query ? `?${query}` : ''}`);
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  const body = await res.json();
+  // Some list endpoints answer with a page object instead of an array.
+  return (Array.isArray(body) ? body : body?.items ?? []) as T[];
+}
+
+// One record by id, or undefined when it does not exist, is not visible to
+// this member, or the id is malformed (some records hold names in id fields).
+export async function getEntity<T = Base44Record>(entity: string, id: string) {
+  const res = await authorized(`/entities/${entity}/${encodeURIComponent(id)}`);
+  if (res.status === 404 || res.status === 403 || res.status === 400) return undefined;
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  return (await res.json()) as T;
+}
+
+export async function countEntity(entity: string, q?: Record<string, unknown>) {
+  const query = queryString({ q: q ? JSON.stringify(q) : undefined });
+  const res = await authorized(`/entities/${entity}/count${query ? `?${query}` : ''}`);
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  const body = await res.json();
+  return typeof body === 'number' ? body : Number(body?.count ?? 0);
+}
+
 // --- Sign-in ----------------------------------------------------------------
 
 const snapshot = (user: Base44User): MemberSnapshot => ({
