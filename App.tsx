@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AppState, DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
@@ -8,6 +8,9 @@ import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScr
 import { LaunchScreen } from './src/features/launch/presentation/LaunchScreen';
 import type { PlayerDesignPreview } from './src/features/player/presentation/PremiumPreview';
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
+import { CatalogProvider } from './src/catalog/CatalogProvider';
+import { createLiveCatalog } from './src/catalog/liveCatalog';
+import { previewCatalogSource } from './src/catalog/previewSource';
 import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
 import { Toast, ToastProvider } from './src/components/Toast';
@@ -125,6 +128,12 @@ function App() {
   }, [signedIn]);
 
   const memberId = entry.screen === 'home' ? entry.member.id : undefined;
+  // Signed-in members browse the live catalogue; the dev-menu previews keep
+  // the design's sample catalogue. A new sign-in starts with an empty cache.
+  const catalog = useMemo(
+    () => (signedIn && memberId ? createLiveCatalog() : previewCatalogSource),
+    [signedIn, memberId],
+  );
 
   async function signOut() {
     if (entry.screen === 'home' && !entry.membershipPreview)
@@ -149,20 +158,24 @@ function App() {
       )}
       {entry.screen === 'home' && (
         <ToastProvider>
-          <LocalLibraryProvider>
-            <BrowseHomeScreen
-              member={entry.member}
-              membership={entry.membershipPreview ?? membershipOf(entry.member)}
-              playerPreview={entry.playerPreview}
-              onSignOut={signOut}
-              onChangePassword={
-                memberId
-                  ? (current, next) =>
-                      changeBase44Password(memberId, current, next)
-                  : undefined
-              }
-            />
-          </LocalLibraryProvider>
+          <CatalogProvider source={catalog}>
+            <LocalLibraryProvider>
+              <BrowseHomeScreen
+                member={entry.member}
+                membership={
+                  entry.membershipPreview ?? membershipOf(entry.member)
+                }
+                playerPreview={entry.playerPreview}
+                onSignOut={signOut}
+                onChangePassword={
+                  memberId
+                    ? (current, next) =>
+                        changeBase44Password(memberId, current, next)
+                    : undefined
+                }
+              />
+            </LocalLibraryProvider>
+          </CatalogProvider>
         </ToastProvider>
       )}
       {entry.screen === 'prototype' && <PlaybackPrototype />}
