@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
-import { useToast } from '../../../components/Toast';
 import { usePlayCatalogue } from '../../player/CataloguePlayback';
 import {
   Image,
@@ -125,18 +124,13 @@ export function CoverCarousel({
   title: string;
   items: Cover[];
   playlist?: boolean;
-  onOpen?: (item: Cover) => void;
+  onOpen: (item: Cover) => void;
   onSeeAll?: () => void;
   dimmed?: boolean;
 }) {
-  const toast = useToast();
   const catalogue = usePlayCatalogue();
-  const featured = () => toast.defer('Featured playlists');
   return (
-    <Section
-      title={title}
-      onSeeAll={onSeeAll ?? (playlist ? featured : undefined)}
-    >
+    <Section title={title} onSeeAll={onSeeAll}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -151,7 +145,7 @@ export function CoverCarousel({
             accessibilityLabel={`Open ${playlist ? 'playlist' : 'album'} ${
               item.title
             }`}
-            onPress={onOpen ? () => onOpen(item) : featured}
+            onPress={() => onOpen(item)}
           >
             <View style={styles.cover}>
               <Image

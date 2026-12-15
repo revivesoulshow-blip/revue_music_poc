@@ -232,6 +232,10 @@ export function BrowseHomeScreen({
               title="Featured Playlists"
               items={home.playlists}
               playlist
+              onSeeAll={() => pushDetail({ kind: 'playlists' })}
+              onOpen={item =>
+                pushDetail({ kind: 'playlist', title: item.title, id: item.id })
+              }
             />
           )}
           {!!home?.genres.length && (
