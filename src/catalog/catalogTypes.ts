@@ -104,6 +104,7 @@ export interface CatalogSource {
   rankedTracks(genre?: GenreRef): Promise<TrackCover[]>;
   album(route: CatalogRoute): Promise<AlbumDetail | undefined>;
   artist(route: CatalogRoute): Promise<ArtistDetail | undefined>;
+  playlistTracks(playlist: GenreRef): Promise<TrackCover[]>;
   searchIndex(): Promise<SearchIndex>;
 }
 

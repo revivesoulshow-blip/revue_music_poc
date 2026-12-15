@@ -28,6 +28,7 @@ import type {
 // is small enough (706 tracks) to search a fetched set in memory.
 
 const CACHE_MS = 5 * 60_000;
+const PLAYLIST_GROUP = 50;
 const HOME_GENRES = [
   'gospel / worship',
   'afrobeat',
@@ -281,6 +282,33 @@ export function createLiveCatalog(): CatalogSource {
           popular: tracks.map(mapTrack),
         };
       }),
+
+    async playlistTracks({ id }) {
+      if (!id) return [];
+      const playlist = await getEntity<Record_>('Playlist', id);
+      const ids = (
+        Array.isArray(playlist?.track_ids) ? playlist.track_ids : []
+      ).map(String);
+      // In groups, to keep each request address short.
+      const groups = [];
+      for (let from = 0; from < ids.length; from += PLAYLIST_GROUP)
+        groups.push(ids.slice(from, from + PLAYLIST_GROUP));
+      const records = (
+        await Promise.all(
+          groups.map(group =>
+            queryEntity<Record_>('Track', {
+              q: { id: { $in: group } },
+              limit: PLAYLIST_GROUP,
+            }),
+          ),
+        )
+      ).flat();
+      const byId = new Map(records.map(item => [String(item.id), item]));
+      return ids.flatMap(trackId => {
+        const record = byId.get(trackId);
+        return record ? [mapTrack(record)] : [];
+      });
+    },
 
     searchIndex: () =>
       cached('search', async () => {
