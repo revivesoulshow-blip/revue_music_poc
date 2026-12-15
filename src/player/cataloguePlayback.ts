@@ -9,6 +9,7 @@ import {
   recordStream,
 } from '../data/signedAudio';
 import { currentMemberIsPremium } from '../data/base44Source';
+import { recordPlay } from '../data/memberLibrary';
 import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
 
 // Plays the live catalogue. The native queue holds every track, but a track
@@ -390,8 +391,15 @@ export async function onPlaying(position: number, duration: number) {
     // around a running player: this play was already recorded.
     const alreadyRunning = recordedId === undefined && position > 10;
     recordedId = id;
-    if (!alreadyRunning && !track.isPreview)
-      recordStream(String(track.catalogueId));
+    if (!alreadyRunning) {
+      if (!track.isPreview) recordStream(String(track.catalogueId));
+      recordPlay({
+        id: String(track.catalogueId),
+        title: track.title ?? '',
+        artist: track.artist ?? '',
+        artworkUrl: track.artwork,
+      });
+    }
   }
 
   if (

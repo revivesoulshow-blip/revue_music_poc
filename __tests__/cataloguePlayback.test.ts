@@ -1,5 +1,6 @@
 import * as Player from 'react-native-track-player';
 import { signInBase44, signOutBase44 } from '../src/data/base44Source';
+import { onPlayRecorded } from '../src/data/memberLibrary';
 import { AudioRefused } from '../src/data/signedAudio';
 import {
   limitPreviewRepeat,
@@ -65,11 +66,11 @@ const preview = () =>
 const refused = () =>
   json(404, { error: 'No separate preview', code: 'preview_unavailable' });
 
-async function signIn(premium: boolean) {
+async function signIn(premium: boolean, email?: string) {
   fetchMock.mockImplementationOnce(async () =>
     json(200, {
       access_token: 'test-session',
-      user: { id: 'm1', is_premium: premium },
+      user: { id: 'm1', is_premium: premium, email },
     }),
   );
   await signInBase44('listener@example.com', 'test password');
@@ -153,6 +154,23 @@ it('records one stream per full play, not on resume or seek', async () => {
     { track_id: id('a') },
     { track_id: id('b') },
   ]);
+});
+
+it('adds each play to the history once, previews included', async () => {
+  const played: string[] = [];
+  const stop = onPlayRecorded(play => played.push(play.track.id));
+  await signIn(false, 'listener@example.com');
+  answers[id('p')] = preview;
+  await playCatalogue([track('a'), track('p', true)]);
+  await onPlaying(1, 200);
+  await onPlaying(2, 200);
+  await resume();
+  await skip('next');
+  await onPlaying(1, 30);
+  await onPlaying(0.5, 30);
+  expect(played).toEqual([id('a'), id('p')]);
+  expect(named('recordArtistStream')).toHaveLength(1);
+  stop();
 });
 
 it('keeps playing when recording a stream fails', async () => {
