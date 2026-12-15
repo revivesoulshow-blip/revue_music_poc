@@ -8,6 +8,7 @@ import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScr
 import { CataloguePlaybackProvider } from './src/features/player/CataloguePlayback';
 import { LaunchScreen } from './src/features/launch/presentation/LaunchScreen';
 import type { PlayerDesignPreview } from './src/features/player/presentation/PremiumPreview';
+import { LiveLibraryProvider } from './src/features/library/LiveLibrary';
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { CatalogProvider } from './src/catalog/CatalogProvider';
 import { createLiveCatalog } from './src/catalog/liveCatalog';
@@ -136,6 +137,9 @@ function App() {
     [signedIn, memberId],
   );
 
+  // Signed-in members use their own library; the previews use a sample one.
+  const LibraryProvider = signedIn ? LiveLibraryProvider : LocalLibraryProvider;
+
   async function signOut() {
     if (entry.screen === 'home' && !entry.membershipPreview)
       await signOutBase44();
@@ -160,7 +164,7 @@ function App() {
       {entry.screen === 'home' && (
         <ToastProvider>
           <CatalogProvider source={catalog}>
-            <LocalLibraryProvider>
+            <LibraryProvider key={memberId}>
               <CataloguePlaybackProvider>
                 <BrowseHomeScreen
                   member={entry.member}
@@ -177,7 +181,7 @@ function App() {
                   }
                 />
               </CataloguePlaybackProvider>
-            </LocalLibraryProvider>
+            </LibraryProvider>
           </CatalogProvider>
         </ToastProvider>
       )}
