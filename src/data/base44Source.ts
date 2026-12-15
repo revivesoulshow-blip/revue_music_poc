@@ -43,7 +43,13 @@ async function errorText(res: Response) {
 }
 
 export class Base44HttpError extends Error {
-  constructor(readonly status: number, message: string) {
+  constructor(
+    readonly status: number,
+    message: string,
+    // The error body of a backend function, which can carry flags such as
+    // premium_required.
+    readonly body?: Base44Record,
+  ) {
     super(message);
     this.name = 'Base44HttpError';
   }
@@ -104,7 +110,10 @@ export async function invokeBase44Function<T>(name: string, data: object = {}) {
     method: 'POST',
     body: JSON.stringify(data),
   });
-  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  if (!res.ok) {
+    const body = (await res.json().catch(() => undefined)) as Base44Record | undefined;
+    throw new Base44HttpError(res.status, String(body?.error ?? res.status), body);
+  }
   return (await res.json()) as T;
 }
 
@@ -168,6 +177,8 @@ async function remember(user: Base44User) {
   cachedMember = snapshot(user);
   if (authToken) await saveSession({ token: authToken, member: cachedMember });
 }
+export const currentMemberIsPremium = () => cachedMember?.is_premium === true;
+
 
 export type RestoredSession = { user: Base44User; offline: boolean };
 
