@@ -17,17 +17,17 @@ import {
   type CatalogRoute,
 } from '../../catalogDetails/catalogDetails';
 import { StatePanel } from '../../states/presentation/StatePanel';
-import { useLocalLibrary } from '../LocalLibrary';
+import { useLibrary } from '../LibraryContext';
 import {
-  findLibrarySong,
-  findLibrarySongs,
   historyGroups,
   previewHistory,
   recentGroup,
   type LibraryPlaylist,
   type LibrarySong,
 } from '../libraryData';
-import { playLibrarySongs } from '../libraryPlayback';
+import { usePlaySongs } from '../usePlaySongs';
+import { CatalogStatus } from '../../states/presentation/CatalogStatus';
+import { CatalogueSongsSheet } from './CatalogueSongsSheet';
 import {
   FavoriteCover,
   LibraryArt,
@@ -66,8 +66,8 @@ export function LibraryScreen({
   onOpen,
   onBrowseReleases,
 }: Props) {
-  const library = useLocalLibrary();
-  const { data, createPlaylist, addSongs } = library;
+  const library = useLibrary();
+  const { data, live, createPlaylist, addSongs, refresh } = library;
   const toast = useToast();
   const [page, setPage] = useState<Page>(() =>
     initialPlaylistId &&
@@ -84,6 +84,18 @@ export function LibraryScreen({
       ? data.playlists.find(item => item.id === page.id)
       : undefined;
   const root = page.kind === 'root';
+  const AddSheet = live ? CatalogueSongsSheet : AddSongsSheet;
+
+  useEffect(() => {
+    if (foreground) refresh();
+  }, [foreground, refresh]);
+
+  // The open playlist can disappear, for example when it was deleted on the
+  // website.
+  const playlistGone = page.kind === 'playlist' && !playlist;
+  useEffect(() => {
+    if (playlistGone) setPage({ kind: 'root' });
+  }, [playlistGone]);
 
   useEffect(() => {
     if (!foreground) return;
@@ -160,7 +172,6 @@ export function LibraryScreen({
             onAdd={() => setSheet({ kind: 'add' })}
             onOptions={() => setSheet({ kind: 'playlist' })}
             onSongOptions={song => setSheet({ kind: 'song', song })}
-            onUnavailablePlayback={() => toast.defer('Catalogue playback')}
           />
         )}
       </ScrollView>
@@ -168,19 +179,22 @@ export function LibraryScreen({
         <NewPlaylistSheet
           inset={bottomInset}
           onClose={closeSheet}
-          onCreate={title => {
-            showPlaylist(createPlaylist(title));
+          onCreate={async title => {
+            const id = await createPlaylist(title);
+            if (!id) return false;
+            showPlaylist(id);
             closeSheet();
+            return true;
           }}
         />
       )}
       {sheet?.kind === 'add' && playlist && (
-        <AddSongsSheet
+        <AddSheet
           inset={bottomInset}
           onClose={closeSheet}
           existing={playlist.songs}
           onAdd={ids => {
-            addSongs(playlist.id, ids);
+            addSongs([playlist.id], ids);
             closeSheet();
           }}
         />
@@ -190,8 +204,8 @@ export function LibraryScreen({
           inset={bottomInset}
           onClose={closeSheet}
           title={playlist.title}
-          subtitle={`Your playlist · ${songCount(
-            findLibrarySongs(playlist.songs).length,
+          subtitle={`${playlistKind(playlist)} · ${songCount(
+            playlist.songs.length,
           )}`}
           artwork={<PlaylistMosaic playlist={playlist} size={48} />}
           options={[
@@ -205,12 +219,17 @@ export function LibraryScreen({
               icon: require('../../player/assets/option-share.png'),
               onPress: share,
             },
-            {
-              title: 'Delete playlist',
-              icon: require('../../profile/assets/delete.png'),
-              onPress: () => setSheet({ kind: 'delete' }),
-              destructive: true,
-            },
+            // Only the owner can delete a playlist.
+            ...(playlist.shared
+              ? []
+              : [
+                  {
+                    title: 'Delete playlist',
+                    icon: require('../../profile/assets/delete.png'),
+                    onPress: () => setSheet({ kind: 'delete' }),
+                    destructive: true,
+                  },
+                ]),
           ]}
         />
       )}
@@ -219,10 +238,10 @@ export function LibraryScreen({
           inset={bottomInset}
           title={playlist.title}
           onClose={closeSheet}
-          onSave={title => {
-            library.renamePlaylist(playlist.id, title);
+          onSave={async title => {
             closeSheet();
-            toast.show('Playlist renamed.');
+            if (await library.renamePlaylist(playlist.id, title.trim()))
+              toast.show('Playlist renamed.');
           }}
         />
       )}
@@ -230,12 +249,13 @@ export function LibraryScreen({
         <DeletePlaylistSheet
           inset={bottomInset}
           title={playlist.title}
+          live={live}
           onClose={closeSheet}
-          onDelete={() => {
-            library.deletePlaylist(playlist.id);
+          onDelete={async () => {
             closeSheet();
             setPage({ kind: 'root' });
-            toast.show('Playlist deleted.');
+            if (await library.deletePlaylist(playlist.id))
+              toast.show('Playlist deleted.');
           }}
         />
       )}
@@ -253,7 +273,7 @@ export function LibraryScreen({
                 : 'Add to Favorites',
               icon: require('../../player/assets/option-heart.png'),
               onPress: () => {
-                library.toggle('songs', sheet.song.id);
+                library.toggleSong(sheet.song);
                 closeSheet();
               },
             },
@@ -265,10 +285,10 @@ export function LibraryScreen({
             {
               title: 'Remove from playlist',
               icon: require('../../profile/assets/delete.png'),
-              onPress: () => {
-                library.removeSong(playlist.id, sheet.song.id);
+              onPress: async () => {
                 closeSheet();
-                toast.show('Song removed from playlist.');
+                if (await library.removeSong(playlist.id, sheet.song.id))
+                  toast.show('Song removed from playlist.');
               },
               destructive: true,
             },
@@ -292,9 +312,9 @@ function LibraryRoot({
   onPlaylist: (id: string) => void;
   onOpen: Props['onOpen'];
 }) {
-  const { data } = useLocalLibrary();
+  const { data, live, status, retry } = useLibrary();
   const hasHistory =
-    hasPreviewHistory(data.playlists) ||
+    (!live && hasPreviewHistory(data.playlists)) ||
     data.played.some(item => recentGroup(item.at));
   return (
     <View style={styles.inset}>
@@ -309,126 +329,143 @@ function LibraryRoot({
           onPress={onCreate}
         />
       </View>
-      <View style={styles.cards}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onFavorites}
-          style={[styles.card, styles.favoritesCard]}
+      {status !== 'ready' ? (
+        <CatalogStatus
+          load={{ status, retry }}
+          missing={{ title: '', message: '' }}
         >
-          <FavoriteCover />
-          <View>
-            <Text style={libraryType.headline}>Favorites</Text>
-            <Text style={libraryType.caption}>
-              {data.songs.length
-                ? songCount(data.songs.length)
-                : 'No songs yet'}
-            </Text>
-          </View>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          onPress={onHistory}
-          style={styles.card}
-        >
-          <View style={styles.historyIcon}>
-            <Image
-              source={require('../assets/history.png')}
-              style={styles.icon20}
-              accessible={false}
-            />
-          </View>
-          <View>
-            <Text
-              style={libraryType.headline}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.9}
-            >
-              Recently Played
-            </Text>
-            <Text style={libraryType.caption}>
-              {hasHistory ? 'Last 30 days' : 'Nothing yet'}
-            </Text>
-          </View>
-        </Pressable>
-      </View>
-      <View style={styles.playlistHeader}>
-        <Text accessibilityRole="header" style={libraryType.heading}>
-          Your playlists
-        </Text>
-        {!!data.playlists.length && (
-          <Text style={libraryType.caption}>Recent</Text>
-        )}
-      </View>
-      {data.playlists.length ? (
-        <>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onCreate}
-            style={styles.newRow}
-          >
-            <View style={styles.createTile}>
-              <Image
-                source={require('../assets/add-amber.png')}
-                style={styles.icon22}
-                accessible={false}
-              />
-            </View>
-            <View>
-              <Text style={[libraryType.strong, libraryType.amber]}>
-                New playlist
-              </Text>
-              <Text style={libraryType.caption}>Start a collection</Text>
-            </View>
-          </Pressable>
-          {data.playlists.map(playlist => (
-            <LibraryRow
-              key={playlist.id}
-              height={72}
-              title={playlist.title}
-              subtitle={`Playlist · ${songCount(playlist.songs.length)}`}
-              artwork={<PlaylistMosaic playlist={playlist} size={56} />}
-              trailing={<Chevron />}
-              onPress={() => onPlaylist(playlist.id)}
-            />
-          ))}
-        </>
+          {() => null}
+        </CatalogStatus>
       ) : (
-        <StatePanel
-          icon={require('../../states/assets/music.png')}
-          title="No playlists yet"
-          message="Make a playlist for any moment, then add songs from anywhere in the app."
-          action={{ title: 'Create playlist', run: onCreate, primary: true }}
-          style={styles.emptyPlaylists}
-        />
-      )}
-      {!!(data.playlists.length || data.saved.length) && (
         <>
-          <Text
-            accessibilityRole="header"
-            style={[libraryType.heading, styles.savedHeading]}
-          >
-            Saved albums
-          </Text>
-          {data.saved
-            .map(findAlbum)
-            .map(
-              album =>
-                album && (
-                  <LibraryRow
-                    key={album.title}
-                    title={album.title}
-                    subtitle={`Album · ${album.subtitle}`}
-                    artwork={<LibraryArt artwork={album.artwork} size={48} />}
-                    trailing={<Chevron />}
-                    onPress={() =>
-                      onOpen({ kind: 'album', title: album.title })
-                    }
-                  />
-                ),
+          <View style={styles.cards}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onFavorites}
+              style={[styles.card, styles.favoritesCard]}
+            >
+              <FavoriteCover />
+              <View>
+                <Text style={libraryType.headline}>Favorites</Text>
+                <Text style={libraryType.caption}>
+                  {data.songs.length
+                    ? songCount(data.songs.length)
+                    : 'No songs yet'}
+                </Text>
+              </View>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onHistory}
+              style={styles.card}
+            >
+              <View style={styles.historyIcon}>
+                <Image
+                  source={require('../assets/history.png')}
+                  style={styles.icon20}
+                  accessible={false}
+                />
+              </View>
+              <View>
+                <Text
+                  style={libraryType.headline}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.9}
+                >
+                  Recently Played
+                </Text>
+                <Text style={libraryType.caption}>
+                  {hasHistory ? 'Last 30 days' : 'Nothing yet'}
+                </Text>
+              </View>
+            </Pressable>
+          </View>
+          <View style={styles.playlistHeader}>
+            <Text accessibilityRole="header" style={libraryType.heading}>
+              Your playlists
+            </Text>
+            {!!data.playlists.length && (
+              <Text style={libraryType.caption}>Recent</Text>
             )}
-          {!data.saved.length && (
-            <Text style={libraryType.caption}>No saved albums yet.</Text>
+          </View>
+          {data.playlists.length ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onCreate}
+                style={styles.newRow}
+              >
+                <View style={styles.createTile}>
+                  <Image
+                    source={require('../assets/add-amber.png')}
+                    style={styles.icon22}
+                    accessible={false}
+                  />
+                </View>
+                <View>
+                  <Text style={[libraryType.strong, libraryType.amber]}>
+                    New playlist
+                  </Text>
+                  <Text style={libraryType.caption}>Start a collection</Text>
+                </View>
+              </Pressable>
+              {data.playlists.map(playlist => (
+                <LibraryRow
+                  key={playlist.id}
+                  height={72}
+                  title={playlist.title}
+                  subtitle={`Playlist · ${songCount(playlist.songs.length)}`}
+                  artwork={<PlaylistMosaic playlist={playlist} size={56} />}
+                  trailing={<Chevron />}
+                  onPress={() => onPlaylist(playlist.id)}
+                />
+              ))}
+            </>
+          ) : (
+            <StatePanel
+              icon={require('../../states/assets/music.png')}
+              title="No playlists yet"
+              message="Make a playlist for any moment, then add songs from anywhere in the app."
+              action={{
+                title: 'Create playlist',
+                run: onCreate,
+                primary: true,
+              }}
+              style={styles.emptyPlaylists}
+            />
+          )}
+          {!live && !!(data.playlists.length || data.saved.length) && (
+            <>
+              <Text
+                accessibilityRole="header"
+                style={[libraryType.heading, styles.savedHeading]}
+              >
+                Saved albums
+              </Text>
+              {data.saved
+                .map(findAlbum)
+                .map(
+                  album =>
+                    album && (
+                      <LibraryRow
+                        key={album.title}
+                        title={album.title}
+                        subtitle={`Album · ${album.subtitle}`}
+                        artwork={
+                          <LibraryArt artwork={album.artwork} size={48} />
+                        }
+                        trailing={<Chevron />}
+                        onPress={() =>
+                          onOpen({ kind: 'album', title: album.title })
+                        }
+                      />
+                    ),
+                )}
+              {!data.saved.length && (
+                <Text style={libraryType.caption}>No saved albums yet.</Text>
+              )}
+            </>
           )}
         </>
       )}
@@ -449,11 +486,13 @@ function FavoritesPage({
   onBrowseReleases: () => void;
 }) {
   const [tab, setTab] = useState<FavoriteTab>('Songs');
-  const { data, toggle } = useLocalLibrary();
-  const toast = useToast();
-  const deferPlayback = () => toast.defer('Catalogue playback');
-  const songs = findLibrarySongs(data.songs);
-  const playable = songs.some(song => !!song.sample);
+  const { data, live, findSongs, toggle, toggleSong } = useLibrary();
+  const play = usePlaySongs();
+  const songs = findSongs(data.songs);
+  const playAll = songs.length ? () => play(songs) : undefined;
+  const shuffleAll = songs.length
+    ? () => play(songs, { shuffle: true })
+    : undefined;
   const emptyFavorites =
     !songs.length && !data.albums.length && !data.artists.length;
   return (
@@ -465,13 +504,7 @@ function FavoritesPage({
             image={require('../assets/shuffle-amber.png')}
             size={22}
             label="Shuffle favorite songs"
-            onPress={
-              playable
-                ? () => playLibrarySongs(songs, true)
-                : songs.length
-                ? deferPlayback
-                : undefined
-            }
+            onPress={shuffleAll}
           />
         }
       />
@@ -489,39 +522,32 @@ function FavoritesPage({
         <PlaybackButton
           label="Play"
           image={require('../assets/play.png')}
-          onPress={
-            playable
-              ? () => playLibrarySongs(songs)
-              : songs.length
-              ? deferPlayback
-              : undefined
-          }
+          onPress={playAll}
           primary
         />
         <PlaybackButton
           label="Shuffle"
           image={require('../assets/shuffle-white.png')}
-          onPress={
-            playable
-              ? () => playLibrarySongs(songs, true)
-              : songs.length
-              ? deferPlayback
-              : undefined
-          }
+          onPress={shuffleAll}
         />
       </View>
       {emptyFavorites ? (
         <StatePanel
           icon={require('../../states/assets/heart.png')}
           title="No favorites yet"
-          message="Tap the heart on any song to save it here on this device."
+          message={
+            live
+              ? 'Tap the heart on any song to save it here.'
+              : 'Tap the heart on any song to save it here on this device.'
+          }
           action={{ title: 'Browse new releases', run: onBrowseReleases }}
           style={styles.emptyFavorites}
         />
       ) : (
         <>
+          {/* The backend has favorites for songs only (handoff 05). */}
           <View style={styles.filters}>
-            {tabs.map(item => (
+            {(live ? (['Songs'] as const) : tabs).map(item => (
               <Pressable
                 key={item}
                 accessibilityRole="button"
@@ -547,12 +573,10 @@ function FavoritesPage({
                 trailing={
                   <RemoveFavorite
                     label={song.title}
-                    onPress={() => toggle('songs', song.id)}
+                    onPress={() => toggleSong(song)}
                   />
                 }
-                onPress={
-                  song.sample ? () => playLibrarySongs([song]) : deferPlayback
-                }
+                onPress={() => play(songs, { from: song })}
               />
             ))}
           {tab === 'Albums' &&
@@ -627,9 +651,10 @@ function HistoryPage({
   onPlaylist: (id: string) => void;
   onOpen: Props['onOpen'];
 }) {
-  const { data } = useLocalLibrary();
+  const { data, live, findSongs } = useLibrary();
   const toast = useToast();
-  const showPreviewHistory = hasPreviewHistory(data.playlists);
+  const playSongs = usePlaySongs();
+  const showPreviewHistory = !live && hasPreviewHistory(data.playlists);
   const now = new Date();
   const times = new Intl.DateTimeFormat(undefined, {
     hour: 'numeric',
@@ -658,7 +683,7 @@ function HistoryPage({
               {group.toUpperCase()}
             </Text>
             {plays.map(play => {
-              const song = findLibrarySong(play.id);
+              const [song] = findSongs([play.id]);
               return (
                 song && (
                   <LibraryRow
@@ -671,7 +696,7 @@ function HistoryPage({
                         {times.format(play.at)}
                       </Text>
                     }
-                    onPress={() => playLibrarySongs([song])}
+                    onPress={() => playSongs([song], { from: song })}
                   />
                 )
               );
@@ -728,18 +753,33 @@ function PlaylistPage({
   onAdd,
   onOptions,
   onSongOptions,
-  onUnavailablePlayback,
 }: {
   playlist: LibraryPlaylist;
   onBack: () => void;
   onAdd: () => void;
   onOptions: () => void;
   onSongOptions: (song: LibrarySong) => void;
-  onUnavailablePlayback: () => void;
 }) {
   const width = useWindowDimensions().width;
-  const songs = findLibrarySongs(playlist.songs);
-  const playable = songs.some(song => !!song.sample);
+  const { findSongs, loadSongs } = useLibrary();
+  const play = usePlaySongs();
+  const songs = findSongs(playlist.songs);
+  const [load, setLoad] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
+  const songIds = playlist.songs;
+  useEffect(() => {
+    let active = true;
+    setLoad('loading');
+    loadSongs(songIds).then(
+      () => active && setLoad('ready'),
+      () => active && setLoad('error'),
+    );
+    return () => {
+      active = false;
+    };
+  }, [loadSongs, songIds, attempt]);
+  // Only wait for, or complain about, songs that are still missing.
+  const incomplete = songs.length < songIds.length && load !== 'ready';
   return (
     <View style={styles.inset}>
       <SubHeader
@@ -762,7 +802,7 @@ function PlaylistPage({
           {playlist.title}
         </Text>
         <Text style={libraryType.caption}>
-          Your playlist · {songCount(songs.length)}
+          {playlistKind(playlist)} · {songCount(songIds.length)}
         </Text>
       </View>
       <View style={styles.playlistActions}>
@@ -784,11 +824,7 @@ function PlaylistPage({
           image={require('../assets/playlist-shuffle.png')}
           size={24}
           onPress={
-            playable
-              ? () => playLibrarySongs(songs, true)
-              : songs.length
-              ? onUnavailablePlayback
-              : undefined
+            songs.length ? () => play(songs, { shuffle: true }) : undefined
           }
           quiet
         />
@@ -797,9 +833,7 @@ function PlaylistPage({
           accessibilityLabel="Play playlist"
           accessibilityState={{ disabled: !songs.length }}
           disabled={!songs.length}
-          onPress={
-            playable ? () => playLibrarySongs(songs) : onUnavailablePlayback
-          }
+          onPress={() => play(songs)}
           style={styles.disc}
         >
           <Image
@@ -824,12 +858,27 @@ function PlaylistPage({
               quiet
             />
           }
-          onPress={
-            song.sample ? () => playLibrarySongs([song]) : onUnavailablePlayback
-          }
+          onPress={() => play(songs, { from: song })}
         />
       ))}
-      {!songs.length && (
+      {incomplete && (
+        <CatalogStatus
+          load={
+            load === 'error'
+              ? { status: 'error', retry: () => setAttempt(n => n + 1) }
+              : { status: 'loading', retry() {} }
+          }
+          missing={{ title: '', message: '' }}
+        >
+          {() => null}
+        </CatalogStatus>
+      )}
+      {!incomplete && songs.length < songIds.length && (
+        <Text style={[libraryType.caption, styles.empty]}>
+          {songCount(songIds.length - songs.length)} no longer available.
+        </Text>
+      )}
+      {!songIds.length && (
         <Text style={[libraryType.caption, styles.empty]}>
           Add songs to start your playlist.
         </Text>
@@ -931,6 +980,9 @@ function hasPreviewHistory(playlists: LibraryPlaylist[]) {
       playlists.some(playlist => playlist.id === item.playlist),
   );
 }
+
+const playlistKind = (playlist: LibraryPlaylist) =>
+  playlist.shared ? 'Shared playlist' : 'Your playlist';
 
 function songCount(count: number) {
   return `${count} ${count === 1 ? 'song' : 'songs'}`;

@@ -1,8 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -11,29 +9,20 @@ import {
 import { useActiveTrack, useIsPlaying } from 'react-native-track-player';
 import {
   addPlaylistSongs,
+  findCatalogueSong,
+  findLibrarySongs,
   initialLibrary,
   sampleForUrl,
   type LocalLibrary,
 } from './libraryData';
+import {
+  LibraryContext,
+  useLibrary,
+  type Collection,
+  type LibraryContextValue,
+} from './LibraryContext';
 
 const storageKey = 'rsm.library.preview.v1';
-type Collection = 'songs' | 'artists' | 'albums' | 'saved';
-
-type LibraryContextValue = {
-  data: LocalLibrary;
-  ready: boolean;
-  toggle: (collection: Collection, id: string) => void;
-  createPlaylist: (title: string) => string;
-  renamePlaylist: (playlistId: string, title: string) => void;
-  deletePlaylist: (playlistId: string) => void;
-  removeSong: (playlistId: string, songId: string) => void;
-  addSongs: (playlistId: string, songIds: string[]) => void;
-  addSongsToPlaylists: (playlistIds: string[], songIds: string[]) => void;
-  record: (id: string) => void;
-};
-
-const LibraryContext = createContext<LibraryContextValue | null>(null);
-
 function readLibrary(raw: string): LocalLibrary {
   const value = JSON.parse(raw) as Partial<LocalLibrary>;
   if (
@@ -58,6 +47,7 @@ function readLibrary(raw: string): LocalLibrary {
   };
 }
 
+// The design preview's library: sample content, saved on this device only.
 export function LocalLibraryProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState(initialLibrary);
   const [ready, setReady] = useState(false);
@@ -117,31 +107,29 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
     [update],
   );
 
-  function addSongsToPlaylists(playlistIds: string[], songIds: string[]) {
-    const targets = new Set(playlistIds);
+  function toggle(collection: Collection, id: string) {
     update(previous => ({
       ...previous,
-      playlists: previous.playlists.map(playlist =>
-        targets.has(playlist.id)
-          ? addPlaylistSongs(playlist, songIds)
-          : playlist,
-      ),
+      [collection]: previous[collection].includes(id)
+        ? previous[collection].filter(entry => entry !== id)
+        : [id, ...previous[collection]],
     }));
   }
 
   const value: LibraryContextValue = {
+    live: false,
+    status: ready ? 'ready' : 'loading',
+    retry() {},
+    refresh() {},
     data,
     ready,
+    findSongs: findLibrarySongs,
+    loadSongs: async () => {},
+    songFor: track => findCatalogueSong(track.title, track.subtitle),
+    toggleSong: song => toggle('songs', song.id),
     record,
-    toggle(collection, id) {
-      update(previous => ({
-        ...previous,
-        [collection]: previous[collection].includes(id)
-          ? previous[collection].filter(entry => entry !== id)
-          : [id, ...previous[collection]],
-      }));
-    },
-    createPlaylist(title) {
+    toggle,
+    async createPlaylist(title) {
       const id = `local-${Date.now()}-${++sequence.current}`;
       update(previous => ({
         ...previous,
@@ -149,25 +137,27 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
       }));
       return id;
     },
-    renamePlaylist(playlistId, title) {
+    async renamePlaylist(playlistId, title) {
       const name = title.trim();
-      if (!name) return;
+      if (!name) return false;
       update(previous => ({
         ...previous,
         playlists: previous.playlists.map(playlist =>
           playlist.id === playlistId ? { ...playlist, title: name } : playlist,
         ),
       }));
+      return true;
     },
-    deletePlaylist(playlistId) {
+    async deletePlaylist(playlistId) {
       update(previous => ({
         ...previous,
         playlists: previous.playlists.filter(
           playlist => playlist.id !== playlistId,
         ),
       }));
+      return true;
     },
-    removeSong(playlistId, songId) {
+    async removeSong(playlistId, songId) {
       update(previous => ({
         ...previous,
         playlists: previous.playlists.map(playlist =>
@@ -176,11 +166,20 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
             : playlist,
         ),
       }));
+      return true;
     },
-    addSongs(playlistId, songIds) {
-      addSongsToPlaylists([playlistId], songIds);
+    async addSongs(playlistIds, songIds) {
+      const targets = new Set(playlistIds);
+      update(previous => ({
+        ...previous,
+        playlists: previous.playlists.map(playlist =>
+          targets.has(playlist.id)
+            ? addPlaylistSongs(playlist, songIds)
+            : playlist,
+        ),
+      }));
+      return true;
     },
-    addSongsToPlaylists,
   };
 
   return (
@@ -188,17 +187,10 @@ export function LocalLibraryProvider({ children }: { children: ReactNode }) {
   );
 }
 
-export function useLocalLibrary() {
-  const value = useContext(LibraryContext);
-  if (!value)
-    throw new Error('LocalLibraryProvider is required for the browse screens.');
-  return value;
-}
-
 export function LibrarySampleObserver() {
   const track = useActiveTrack();
   const { playing } = useIsPlaying();
-  const { record } = useLocalLibrary();
+  const { record } = useLibrary();
   const sampleId = sampleForUrl(track?.url)?.id;
   useEffect(() => {
     if (playing && sampleId) record(sampleId);

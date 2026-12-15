@@ -13,16 +13,18 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
-import { librarySongs } from '../libraryData';
+import { librarySongs, type LibrarySong } from '../libraryData';
 import { LibraryArt, libraryType } from './LibraryParts';
 
 type SheetProps = { inset: number; onClose: () => void };
+// Resolves to false when the name could not be saved, so it can be sent again.
+type OnCreate = (title: string) => Promise<boolean | void> | void;
 
 export function NewPlaylistSheet({
   inset,
   onClose,
   onCreate,
-}: SheetProps & { onCreate: (title: string) => void }) {
+}: SheetProps & { onCreate: OnCreate }) {
   return (
     <Sheet inset={inset} onClose={onClose}>
       <NewPlaylistForm onClose={onClose} onCreate={onCreate} />
@@ -35,18 +37,28 @@ export function NewPlaylistForm({
   onCreate,
   initialTitle,
 }: Omit<SheetProps, 'inset'> & {
-  onCreate: (title: string) => void;
+  onCreate: OnCreate;
   initialTitle?: string;
 }) {
   const [title, setTitle] = useState(initialTitle ?? '');
   const renaming = initialTitle !== undefined;
   const creating = useRef(false);
+  const [sending, setSending] = useState(false);
+  const [failed, setFailed] = useState(false);
   const submitted = title.trim();
-  const create = (value: string) => {
+  const create = async (value: string) => {
     const name = value.trim();
     if (!name || creating.current) return;
     creating.current = true;
-    onCreate(name);
+    // The keyboard can submit before the last letters reach this state.
+    setTitle(value);
+    setSending(true);
+    setFailed(false);
+    if ((await onCreate(name)) === false) {
+      creating.current = false;
+      setSending(false);
+      setFailed(true);
+    }
   };
   return (
     <ScrollView
@@ -86,9 +98,17 @@ export function NewPlaylistForm({
           onSubmitEditing={event => create(event.nativeEvent.text)}
         />
       </View>
+      {failed && (
+        <Text
+          accessibilityRole="alert"
+          style={[libraryType.caption, styles.error]}
+        >
+          Couldn’t save the playlist. Check your connection and try again.
+        </Text>
+      )}
       <SheetButton
         title={renaming ? 'Save name' : 'Create playlist'}
-        disabled={!submitted}
+        disabled={!submitted || sending}
         onPress={() => create(title)}
       />
       <Pressable accessibilityRole="button" onPress={onClose} hitSlop={8}>
@@ -169,7 +189,7 @@ export function RenamePlaylistSheet({
   onClose,
   title,
   onSave,
-}: SheetProps & { title: string; onSave: (title: string) => void }) {
+}: SheetProps & { title: string; onSave: OnCreate }) {
   return (
     <Sheet inset={inset} onClose={onClose}>
       <NewPlaylistForm
@@ -185,8 +205,9 @@ export function DeletePlaylistSheet({
   inset,
   onClose,
   title,
+  live,
   onDelete,
-}: SheetProps & { title: string; onDelete: () => void }) {
+}: SheetProps & { title: string; live: boolean; onDelete: () => void }) {
   return (
     <Sheet inset={inset} onClose={onClose}>
       <Text
@@ -196,7 +217,9 @@ export function DeletePlaylistSheet({
         Delete playlist?
       </Text>
       <Text style={[libraryType.body, styles.center, styles.description]}>
-        “{title}” will be removed from your Library on this device.
+        {live
+          ? `“${title}” will be deleted from your account. This can’t be undone.`
+          : `“${title}” will be removed from your Library on this device.`}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -218,14 +241,34 @@ export function DeletePlaylistSheet({
   );
 }
 
+// Keeps the list light; searching narrows it down.
+const MAX_CHOICES = 60;
+
 export function AddSongsSheet({
   inset,
   onClose,
   existing,
   onAdd,
-}: SheetProps & { existing: string[]; onAdd: (ids: string[]) => void }) {
+  songs = librarySongs,
+  searchable,
+  status = 'ready',
+  onRetry,
+}: SheetProps & {
+  existing: string[];
+  onAdd: (ids: string[]) => void;
+  songs?: LibrarySong[];
+  searchable?: boolean;
+  status?: 'loading' | 'ready' | 'error';
+  onRetry?: () => void;
+}) {
+  const [query, setQuery] = useState('');
+  const wanted = query.trim().toLowerCase();
   const [selected, setSelected] = useState<string[]>([]);
-  const choices = librarySongs.filter(song => !existing.includes(song.id));
+  const choices = songs.filter(
+    song =>
+      !existing.includes(song.id) &&
+      `${song.title} ${song.artist}`.toLowerCase().includes(wanted),
+  );
   return (
     <Sheet inset={inset} onClose={onClose}>
       <Text
@@ -234,8 +277,24 @@ export function AddSongsSheet({
       >
         Add songs
       </Text>
+      {searchable && (
+        <View style={[styles.field, styles.searchField]}>
+          <TextInput
+            accessibilityLabel="Find songs"
+            style={[libraryType.strong, styles.input]}
+            keyboardAppearance="dark"
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            placeholder="Find songs or artists"
+            placeholderTextColor={colors.textMuted}
+            selectionColor={colors.primary}
+            returnKeyType="search"
+          />
+        </View>
+      )}
       <ScrollView style={styles.selectList} keyboardShouldPersistTaps="handled">
-        {choices.map(song => {
+        {choices.slice(0, MAX_CHOICES).map(song => {
           const checked = selected.includes(song.id);
           return (
             <Pressable
@@ -262,9 +321,21 @@ export function AddSongsSheet({
             </Pressable>
           );
         })}
-        {!choices.length && (
+        {status === 'loading' && (
+          <Text style={libraryType.body}>Loading songs…</Text>
+        )}
+        {status === 'error' && (
+          <Pressable accessibilityRole="button" onPress={onRetry}>
+            <Text style={libraryType.body}>
+              Couldn’t load songs. Tap to try again.
+            </Text>
+          </Pressable>
+        )}
+        {status === 'ready' && !choices.length && (
           <Text style={libraryType.body}>
-            All preview songs are already in this playlist.
+            {wanted
+              ? 'No songs match.'
+              : 'All of these songs are already in this playlist.'}
           </Text>
         )}
       </ScrollView>
@@ -399,6 +470,8 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 16,
   },
+  error: { color: colors.danger, marginTop: 8 },
+  searchField: { marginTop: 12 },
   fieldIcon: { width: 20, height: 20 },
   input: {
     flex: 1,

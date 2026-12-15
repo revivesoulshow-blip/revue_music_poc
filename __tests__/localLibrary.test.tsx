@@ -6,10 +6,8 @@ import {
   type ReactTestRenderer,
   type ReactTestInstance,
 } from 'react-test-renderer';
-import {
-  LocalLibraryProvider,
-  useLocalLibrary,
-} from '../src/features/library/LocalLibrary';
+import { useLibrary } from '../src/features/library/LibraryContext';
+import { LocalLibraryProvider } from '../src/features/library/LocalLibrary';
 import {
   findLibrarySong,
   initialLibrary,
@@ -30,6 +28,9 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
 );
 jest.mock('react-native-track-player', () => ({}));
+jest.mock('../src/features/player/CataloguePlayback', () => ({
+  usePlayCatalogue: () => ({ songs: jest.fn() }),
+}));
 jest.mock('../src/features/library/libraryPlayback', () => ({
   playLibrarySongs: jest.fn(),
 }));
@@ -40,7 +41,7 @@ test('creates a playlist, adds a sample, and restores the playlist on remount', 
   let snapshot = initialLibrary;
 
   function Probe({ allowCreate }: { allowCreate: boolean }) {
-    const library = useLocalLibrary();
+    const library = useLibrary();
     snapshot = library.data;
     const [playlistId, setPlaylistId] = useState('');
     if (!allowCreate) return null;
@@ -49,7 +50,10 @@ test('creates a playlist, adds a sample, and restores the playlist on remount', 
         <NewPlaylistSheet
           inset={34}
           onClose={() => {}}
-          onCreate={title => setPlaylistId(library.createPlaylist(title))}
+          onCreate={async title => {
+            setPlaylistId((await library.createPlaylist(title)) ?? '');
+            return true;
+          }}
         />
       );
     return (
@@ -57,7 +61,7 @@ test('creates a playlist, adds a sample, and restores the playlist on remount', 
         inset={34}
         existing={[]}
         onClose={() => {}}
-        onAdd={ids => library.addSongs(playlistId, ids)}
+        onAdd={ids => library.addSongs([playlistId], ids)}
       />
     );
   }
@@ -117,7 +121,7 @@ test('adds the same player track to selected playlists once and keeps prior entr
   let snapshot = initialLibrary;
 
   function Probe() {
-    snapshot = useLocalLibrary().data;
+    snapshot = useLibrary().data;
     return (
       <PlayerPlaylistSheet
         song={song}
@@ -187,7 +191,7 @@ test('opens playlist and song options, defers sharing, and persists local change
   let snapshot = initialLibrary;
 
   function Probe({ showScreen }: { showScreen: boolean }) {
-    snapshot = useLocalLibrary().data;
+    snapshot = useLibrary().data;
     return showScreen ? (
       <ToastProvider>
         <LibraryScreen

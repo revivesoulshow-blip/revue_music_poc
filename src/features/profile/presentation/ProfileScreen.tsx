@@ -13,7 +13,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import type { AuthMember } from '../../auth/authGateway';
-import { useLocalLibrary } from '../../library/LocalLibrary';
+import { useLibrary } from '../../library/LibraryContext';
 import { colors, radius } from '../../../theme';
 import {
   memberInitials,
@@ -139,7 +139,7 @@ function Overview({
   onNavigate: Props['onNavigate'];
   onSignOut?: () => void;
 }) {
-  const { data } = useLocalLibrary();
+  const { data } = useLibrary();
   const autoplay = useAutoplayPreference();
   const toast = useToast();
   const premium = membership === 'premium';

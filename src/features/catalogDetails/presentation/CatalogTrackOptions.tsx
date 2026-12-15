@@ -1,12 +1,12 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../../components/Toast';
-import { useLocalLibrary } from '../../library/LocalLibrary';
-import { findCatalogueSong } from '../../library/libraryData';
+import { useLibrary } from '../../library/LibraryContext';
 import { LibraryArt } from '../../library/presentation/LibraryParts';
 import { OptionsSheet } from '../../library/presentation/LibrarySheets';
 import type { ImageSourcePropType } from 'react-native';
 
 export type CatalogOptionTrack = {
+  id?: string;
   title: string;
   subtitle: string;
   artwork?: ImageSourcePropType;
@@ -20,9 +20,9 @@ export function CatalogTrackOptions({
   onClose: () => void;
 }) {
   const { bottom } = useSafeAreaInsets();
-  const { data, toggle } = useLocalLibrary();
+  const { data, songFor, toggleSong } = useLibrary();
   const toast = useToast();
-  const song = findCatalogueSong(track.title, track.subtitle);
+  const song = songFor(track);
 
   return (
     <OptionsSheet
@@ -40,7 +40,7 @@ export function CatalogTrackOptions({
           icon: require('../../player/assets/option-heart.png'),
           onPress: () => {
             onClose();
-            if (song) toggle('songs', song.id);
+            if (song) toggleSong(song);
             else toast.defer('Saving this track');
           },
         },

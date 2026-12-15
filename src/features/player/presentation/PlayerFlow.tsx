@@ -11,13 +11,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalLibrary } from '../../library/LocalLibrary';
-import {
-  findLibrarySong,
-  sampleForUrl,
-  type LibraryPlaylist,
-  type LibrarySong,
-} from '../../library/libraryData';
+import { useTrackSong } from '../../library/useTrackSong';
+import type { LibraryPlaylist, LibrarySong } from '../../library/libraryData';
 import TrackPlayer, {
   RepeatMode,
   State,
@@ -118,13 +113,11 @@ export function PlayerFlow({
       setRetrying(false);
     }
   }
-  const library = useLocalLibrary();
-  const sample = sampleForUrl(track?.url);
-  const availableSong = sample && findLibrarySong(sample.id);
-  const favorite = !!sample && library.data.songs.includes(sample.id);
-  const onFavorite = sample
-    ? () => library.toggle('songs', sample.id)
-    : undefined;
+  const {
+    song: availableSong,
+    favorite,
+    toggle: onFavorite,
+  } = useTrackSong(track);
   const queue = usePlayerQueue(showError);
   const artworkSize = Math.max(0, Math.min(width - 48, height * 0.43, 420));
 

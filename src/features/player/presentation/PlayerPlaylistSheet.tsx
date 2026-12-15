@@ -11,7 +11,7 @@ import {
   View,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
-import { useLocalLibrary } from '../../library/LocalLibrary';
+import { useLibrary } from '../../library/LibraryContext';
 import type { LibraryPlaylist, LibrarySong } from '../../library/libraryData';
 import {
   libraryType,
@@ -36,22 +36,21 @@ export function PlayerPlaylistSheet({
   onCancel,
   onFinish,
 }: Props) {
-  const { data, ready, createPlaylist, addSongsToPlaylists } =
-    useLocalLibrary();
+  const { data, ready, createPlaylist, addSongs } = useLibrary();
   const [selected, setSelected] = useState<string[]>([]);
 
-  function finish() {
+  async function finish() {
     const destinations = data.playlists.filter(
       playlist =>
         selected.includes(playlist.id) && !playlist.songs.includes(song.id),
     );
-    if (destinations.length) {
-      addSongsToPlaylists(
+    const added =
+      !destinations.length ||
+      (await addSongs(
         destinations.map(playlist => playlist.id),
         [song.id],
-      );
-    }
-    onFinish(destinations);
+      ));
+    onFinish(added ? destinations : []);
   }
 
   return (
@@ -82,11 +81,13 @@ export function PlayerPlaylistSheet({
         {creating ? (
           <NewPlaylistForm
             onClose={onCancel}
-            onCreate={title => {
-              const id = createPlaylist(title);
+            onCreate={async title => {
+              const id = await createPlaylist(title);
+              if (!id) return false;
               setSelected(previous => [...previous, id]);
               Keyboard.dismiss();
               onCancel();
+              return true;
             }}
           />
         ) : (

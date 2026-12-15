@@ -9,7 +9,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useLocalLibrary } from '../../library/LocalLibrary';
+import { useLibrary } from '../../library/LibraryContext';
 import { LibraryArt } from '../../library/presentation/LibraryParts';
 import { OptionsSheet } from '../../library/presentation/LibrarySheets';
 import { useActiveTrack } from 'react-native-track-player';
@@ -54,7 +54,7 @@ export function CatalogDetailScreen({
   onOpen,
 }: Props) {
   const toast = useToast();
-  const library = useLocalLibrary();
+  const library = useLibrary();
   const [showDetails, setShowDetails] = useState(false);
   const [trackOptions, setTrackOptions] = useState<CatalogOptionTrack>();
   const share = () => toast.defer('Sharing');
@@ -144,16 +144,23 @@ export function CatalogDetailScreen({
           subtitle={subject.subtitle}
           artwork={<LibraryArt artwork={subject.artwork} size={48} />}
           options={[
-            {
-              title: library.data[subject.collection].includes(subject.title)
-                ? 'Remove from Favorites'
-                : 'Add to Favorites',
-              icon: require('../../player/assets/option-heart.png'),
-              onPress: () => {
-                library.toggle(subject.collection, subject.title);
-                setShowDetails(false);
-              },
-            },
+            // The backend has favorites for songs only (handoff 05).
+            ...(library.live
+              ? []
+              : [
+                  {
+                    title: library.data[subject.collection].includes(
+                      subject.title,
+                    )
+                      ? 'Remove from Favorites'
+                      : 'Add to Favorites',
+                    icon: require('../../player/assets/option-heart.png'),
+                    onPress: () => {
+                      library.toggle(subject.collection, subject.title);
+                      setShowDetails(false);
+                    },
+                  },
+                ]),
             {
               title: 'Share',
               icon: require('../../player/assets/option-share.png'),
@@ -186,7 +193,7 @@ function ArtistContent({
   onShare: () => void;
   onTrackOptions: (track: CatalogOptionTrack) => void;
 }) {
-  const { data, toggle } = useLocalLibrary();
+  const { data, live, toggle } = useLibrary();
   const catalogue = usePlayCatalogue();
   const [allTracks, setAllTracks] = useState(false);
   const tracks = allTracks ? artist.popular : artist.popular.slice(0, 3);
@@ -236,7 +243,7 @@ function ArtistContent({
       <DetailActions
         onShare={onShare}
         favorite={data.artists.includes(artist.name)}
-        onFavorite={() => toggle('artists', artist.name)}
+        onFavorite={live ? undefined : () => toggle('artists', artist.name)}
         onPlay={() => catalogue.tracks(artist.popular)}
         onShuffle={() => catalogue.tracks(artist.popular, { shuffle: true })}
       />
@@ -378,7 +385,7 @@ function AlbumContent({
   onOptions: () => void;
   onTrackOptions: (track: CatalogOptionTrack) => void;
 }) {
-  const { data, toggle } = useLocalLibrary();
+  const { data, live, toggle } = useLibrary();
   const current = useActiveTrack();
   const catalogue = usePlayCatalogue();
   const playable = albumTracks(album);
@@ -450,7 +457,7 @@ function AlbumContent({
         onShare={onShare}
         onOptions={onOptions}
         favorite={data.albums.includes(album.title)}
-        onFavorite={() => toggle('albums', album.title)}
+        onFavorite={live ? undefined : () => toggle('albums', album.title)}
         saved={data.saved.includes(album.title)}
         onPlay={() => catalogue.tracks(playable)}
         onShuffle={() => catalogue.tracks(playable, { shuffle: true })}
@@ -519,6 +526,7 @@ function AlbumContent({
                   size={20}
                   onPress={() =>
                     onTrackOptions({
+                      id: track.id,
                       title: track.title,
                       subtitle: album.subtitle,
                       artwork: album.artwork,

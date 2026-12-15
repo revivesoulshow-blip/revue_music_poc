@@ -13,8 +13,7 @@ import TrackPlayer, {
   useProgress,
 } from 'react-native-track-player';
 import { resume } from '../../../player/cataloguePlayback';
-import { sampleForUrl } from '../../library/libraryData';
-import { useLocalLibrary } from '../../library/LocalLibrary';
+import { useTrackSong } from '../../library/useTrackSong';
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
 import { colors, radius } from '../../../theme';
@@ -143,9 +142,7 @@ export function HomeDock({
 
 function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
   const track = useActiveTrack();
-  const { data, toggle } = useLocalLibrary();
-  const sample = sampleForUrl(track?.url);
-  const favorite = !!sample && data.songs.includes(sample.id);
+  const { song, favorite, toggle } = useTrackSong(track);
   const { playing, bufferingDuringPlay } = useIsPlaying();
   const { position, duration } = useProgress(1000);
   const playRequested = playing || bufferingDuringPlay;
@@ -191,11 +188,9 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
           accessibilityLabel={
             favorite ? 'Remove from Favorites' : 'Add to Favorites'
           }
-          accessibilityState={{ disabled: !sample, selected: favorite }}
-          disabled={!sample}
-          onPress={() => {
-            if (sample) toggle('songs', sample.id);
-          }}
+          accessibilityState={{ disabled: !song, selected: favorite }}
+          disabled={!song}
+          onPress={toggle}
         >
           <Image
             source={

@@ -9,7 +9,8 @@ import {
 import { Gradient } from '../../../components/Gradient';
 import { Icon } from '../../../components/Icon';
 import { colors, gradient, radius } from '../../../theme';
-import { findLibrarySongs, type LibraryPlaylist } from '../libraryData';
+import { useLibrary } from '../LibraryContext';
+import type { LibraryPlaylist } from '../libraryData';
 
 export const libraryType = StyleSheet.create({
   title: {
@@ -123,7 +124,8 @@ export function PlaylistMosaic({
   playlist: LibraryPlaylist;
   size: number;
 }) {
-  const songs = findLibrarySongs(playlist.songs).slice(0, 4);
+  const { findSongs } = useLibrary();
+  const songs = findSongs(playlist.songs).slice(0, 4);
   if (songs.length < 2)
     return <LibraryArt artwork={songs[0]?.artwork} size={size} />;
   const tile = size / 2;
