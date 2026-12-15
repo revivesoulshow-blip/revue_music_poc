@@ -15,6 +15,7 @@ import { OptionsSheet } from '../../library/presentation/LibrarySheets';
 import { useActiveTrack } from 'react-native-track-player';
 import { CoverBackdrop, Shade } from '../../../components/CoverBackdrop';
 import { colors, radius } from '../../../theme';
+import { albumTracks, usePlayCatalogue } from '../../player/CataloguePlayback';
 import { albumSummary, isActiveAlbumTrack } from '../catalogDetails';
 import type {
   AlbumDetail,
@@ -186,7 +187,7 @@ function ArtistContent({
   onTrackOptions: (track: CatalogOptionTrack) => void;
 }) {
   const { data, toggle } = useLocalLibrary();
-  const toast = useToast();
+  const catalogue = usePlayCatalogue();
   const [allTracks, setAllTracks] = useState(false);
   const tracks = allTracks ? artist.popular : artist.popular.slice(0, 3);
   return (
@@ -236,6 +237,8 @@ function ArtistContent({
         onShare={onShare}
         favorite={data.artists.includes(artist.name)}
         onFavorite={() => toggle('artists', artist.name)}
+        onPlay={() => catalogue.tracks(artist.popular)}
+        onShuffle={() => catalogue.tracks(artist.popular, { shuffle: true })}
       />
       {!!tracks.length && (
         <View
@@ -256,17 +259,26 @@ function ArtistContent({
               </Pressable>
             )}
           </View>
-          {tracks.map(track => (
+          {tracks.map((track, index) => (
             <View key={track.id ?? track.title} style={styles.popularTrack}>
-              <Image
-                source={track.artwork}
-                style={styles.trackArtwork}
-                accessible={false}
-              />
-              <View style={styles.trackText}>
-                <Text style={detailType.strong}>{track.title}</Text>
-                <Text style={detailType.caption}>{track.subtitle}</Text>
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Play ${track.title}`}
+                onPress={() =>
+                  catalogue.tracks(artist.popular, { start: index })
+                }
+                style={styles.trackPlay}
+              >
+                <Image
+                  source={track.artwork}
+                  style={styles.trackArtwork}
+                  accessible={false}
+                />
+                <View style={styles.trackText}>
+                  <Text style={detailType.strong}>{track.title}</Text>
+                  <Text style={detailType.caption}>{track.subtitle}</Text>
+                </View>
+              </Pressable>
               <DetailIcon
                 name={`Options for ${track.title}`}
                 image={require('../../home/assets/more-row.png')}
@@ -311,7 +323,7 @@ function ArtistContent({
                     accessibilityLabel={`Play ${album.title}`}
                     onPress={event => {
                       event.stopPropagation();
-                      toast.defer('Catalogue playback');
+                      catalogue.album(album);
                     }}
                     style={styles.tilePlay}
                   >
@@ -368,6 +380,8 @@ function AlbumContent({
 }) {
   const { data, toggle } = useLocalLibrary();
   const current = useActiveTrack();
+  const catalogue = usePlayCatalogue();
+  const playable = albumTracks(album);
   const width = useWindowDimensions().width;
   const artSize = Math.max(0, Math.min(232, width - 48));
   return (
@@ -438,6 +452,8 @@ function AlbumContent({
         favorite={data.albums.includes(album.title)}
         onFavorite={() => toggle('albums', album.title)}
         saved={data.saved.includes(album.title)}
+        onPlay={() => catalogue.tracks(playable)}
+        onShuffle={() => catalogue.tracks(playable, { shuffle: true })}
         onSave={canSave ? () => toggle('saved', album.title) : undefined}
       />
       <View style={[styles.inset, styles.albumTrackList]}>
@@ -450,43 +466,53 @@ function AlbumContent({
                 key={track.id ?? `${index}/${track.title}`}
                 style={styles.albumTrack}
               >
-                <View style={styles.trackNumber}>
-                  {isActive ? (
-                    <View
-                      accessible
-                      accessibilityLabel="Now playing"
-                      style={styles.levels}
-                    >
-                      {[8, 14, 6].map(height => (
-                        <View key={height} style={[styles.level, { height }]} />
-                      ))}
-                    </View>
-                  ) : (
-                    <Text style={detailType.callout}>{index + 1}</Text>
-                  )}
-                </View>
-                <View style={styles.trackText}>
-                  <Text
-                    style={[
-                      detailType.strong,
-                      locked && styles.muted,
-                      isActive && styles.amber,
-                    ]}
-                  >
-                    {track.title}
-                  </Text>
-                  <Text style={detailType.caption}>{track.duration}</Text>
-                </View>
-                {locked && (
-                  <View style={styles.premiumBadge}>
-                    <Image
-                      source={require('../../home/assets/lock.png')}
-                      style={styles.lock}
-                      accessible={false}
-                    />
-                    <Text style={detailType.overline}>PREMIUM</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Play ${track.title}`}
+                  onPress={() => catalogue.tracks(playable, { start: index })}
+                  style={styles.trackPlay}
+                >
+                  <View style={styles.trackNumber}>
+                    {isActive ? (
+                      <View
+                        accessible
+                        accessibilityLabel="Now playing"
+                        style={styles.levels}
+                      >
+                        {[8, 14, 6].map(height => (
+                          <View
+                            key={height}
+                            style={[styles.level, { height }]}
+                          />
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={detailType.callout}>{index + 1}</Text>
+                    )}
                   </View>
-                )}
+                  <View style={styles.trackText}>
+                    <Text
+                      style={[
+                        detailType.strong,
+                        locked && styles.muted,
+                        isActive && styles.amber,
+                      ]}
+                    >
+                      {track.title}
+                    </Text>
+                    <Text style={detailType.caption}>{track.duration}</Text>
+                  </View>
+                  {locked && (
+                    <View style={styles.premiumBadge}>
+                      <Image
+                        source={require('../../home/assets/lock.png')}
+                        style={styles.lock}
+                        accessible={false}
+                      />
+                      <Text style={detailType.overline}>PREMIUM</Text>
+                    </View>
+                  )}
+                </Pressable>
                 <DetailIcon
                   name={`Options for ${track.title}`}
                   image={require('../assets/track-more.png')}
@@ -548,6 +574,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     marginBottom: 8,
+  },
+  trackPlay: {
+    flex: 1,
+    minHeight: 60,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   popularTrack: {
     minHeight: 64,

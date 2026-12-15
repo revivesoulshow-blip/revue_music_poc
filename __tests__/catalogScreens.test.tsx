@@ -7,15 +7,24 @@ import { previewCatalogSource } from '../src/catalog/previewSource';
 import { ToastProvider } from '../src/components/Toast';
 import { CatalogDetailScreen } from '../src/features/catalogDetails/presentation/CatalogDetailScreen';
 import { DiscoveryScreen } from '../src/features/discovery/presentation/DiscoveryScreen';
+import { CataloguePlaybackProvider } from '../src/features/player/CataloguePlayback';
+import { PremiumSheet } from '../src/features/player/presentation/PremiumSheet';
+import { AudioRefused } from '../src/data/signedAudio';
+import { playCatalogue } from '../src/player/cataloguePlayback';
 import { LocalLibraryProvider } from '../src/features/library/LocalLibrary';
 import { SearchScreen } from '../src/features/search/presentation/SearchScreen';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
 );
-jest.mock('react-native-track-player', () => ({
-  useActiveTrack: () => undefined,
+jest.mock('../src/player/cataloguePlayback', () => ({
+  ...jest.requireActual('../src/player/cataloguePlayback'),
+  playCatalogue: jest.fn(async () => true),
 }));
+jest.mock(
+  'react-native-safe-area-context',
+  () => require('react-native-safe-area-context/jest/mock').default,
+);
 jest.mock('../src/player/sessionLog', () => ({
   sessionLog: { add: jest.fn() },
 }));
@@ -65,7 +74,9 @@ async function render(source: CatalogSource, element: ReactElement) {
     view = create(
       <ToastProvider>
         <CatalogProvider source={source}>
-          <LocalLibraryProvider>{element}</LocalLibraryProvider>
+          <LocalLibraryProvider>
+            <CataloguePlaybackProvider>{element}</CataloguePlaybackProvider>
+          </LocalLibraryProvider>
         </CatalogProvider>
       </ToastProvider>,
     );
@@ -155,4 +166,50 @@ it('starts live Search without the example recent searches', async () => {
   );
   expect(texts(view)).not.toContain('Recent searches');
   expect(texts(view)).toContain('Browse by Genre');
+});
+
+async function press(view: ReactTestRenderer, label: string) {
+  await act(async () => {
+    view.root
+      .findAll(
+        node =>
+          node.props.accessibilityLabel === label &&
+          typeof node.props.onPress === 'function',
+      )[0]
+      .props.onPress();
+  });
+}
+
+it('plays a live album from the tapped track', async () => {
+  const view = await render(liveSource(), detail('al-1', 'Morning Psalms'));
+  await press(view, 'Play Rise');
+  expect(playCatalogue).toHaveBeenCalledWith(
+    [
+      expect.objectContaining({
+        id: 't1',
+        artist: 'Asa',
+        album: 'Morning Psalms',
+        artworkUrl: cover.uri,
+      }),
+      expect.objectContaining({ id: 't2', premium: true }),
+    ],
+    { start: 0, shuffle: undefined },
+  );
+});
+
+it('shows the Premium sheet when the server refuses a track', async () => {
+  jest.mocked(playCatalogue).mockRejectedValueOnce(new AudioRefused('premium'));
+  const view = await render(liveSource(), detail('al-1', 'Morning Psalms'));
+  await press(view, 'Play Rise');
+  expect(view.root.findByType(PremiumSheet).props.item.title).toBe('Rise');
+});
+
+it('does not play the design preview', async () => {
+  jest.mocked(playCatalogue).mockClear();
+  const view = await render(
+    previewCatalogSource,
+    detail('', 'Kingdom After Dark'),
+  );
+  await press(view, 'Play');
+  expect(playCatalogue).not.toHaveBeenCalled();
 });

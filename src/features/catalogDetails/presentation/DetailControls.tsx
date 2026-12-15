@@ -1,4 +1,3 @@
-import { useToast } from '../../../components/Toast';
 import {
   Image,
   Pressable,
@@ -136,6 +135,8 @@ export function DetailActions({
   onFavorite,
   saved,
   onSave,
+  onPlay,
+  onShuffle,
 }: {
   album?: boolean;
   onShare: () => void;
@@ -144,9 +145,9 @@ export function DetailActions({
   onFavorite: () => void;
   saved?: boolean;
   onSave?: () => void;
+  onPlay: () => void;
+  onShuffle: () => void;
 }) {
-  const toast = useToast();
-  const play = () => toast.defer('Catalogue playback');
   const heart = favorite
     ? require('../assets/heart-solid.png')
     : require('../assets/heart-outline.png');
@@ -215,12 +216,12 @@ export function DetailActions({
         name="Shuffle"
         image={require('../assets/shuffle.png')}
         size={24}
-        onPress={play}
+        onPress={onShuffle}
       />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Play"
-        onPress={play}
+        onPress={onPlay}
         style={styles.play}
       >
         <Image
