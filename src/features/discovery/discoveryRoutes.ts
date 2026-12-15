@@ -1,14 +1,14 @@
 import type { CatalogRoute, GenreRef } from '../../catalog/catalogTypes';
 
 export type DiscoveryRoute =
-  | { kind: 'genres' }
+  | { kind: 'genres' | 'playlists' }
   | ({ kind: 'genre' } & GenreRef)
   | { kind: 'newReleases' | 'popularTracks'; genre?: GenreRef };
 
 export type BrowseRoute = CatalogRoute | DiscoveryRoute;
 
 export function isDiscoveryRoute(route: BrowseRoute): route is DiscoveryRoute {
-  return route.kind !== 'artist' && route.kind !== 'album';
+  return !['artist', 'album', 'playlist'].includes(route.kind);
 }
 
 export function browseRouteKey(route: BrowseRoute) {

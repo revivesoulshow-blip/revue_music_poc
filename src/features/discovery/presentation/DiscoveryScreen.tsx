@@ -1,4 +1,3 @@
-import { useToast } from '../../../components/Toast';
 import { CatalogTrackOptions } from '../../catalogDetails/presentation/CatalogTrackOptions';
 import { useState, type ReactNode } from 'react';
 import {
@@ -10,12 +9,13 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useCatalog } from '../../../catalog/CatalogProvider';
+import { useCatalog, type CatalogLoad } from '../../../catalog/CatalogProvider';
 import {
   filterReleaseList,
   type Cover,
   type GenrePage as GenreContent,
   type GenreRef,
+  type ReleaseList,
   type TrackCover,
 } from '../../../catalog/catalogTypes';
 import { CatalogStatus } from '../../states/presentation/CatalogStatus';
@@ -66,6 +66,7 @@ export function DiscoveryScreen({
           {route.kind === 'newReleases' && (
             <NewReleases genre={route.genre} onOpen={onOpen} />
           )}
+          {route.kind === 'playlists' && <Playlists onOpen={onOpen} />}
           {route.kind === 'popularTracks' && (
             <PopularTracks genre={route.genre} />
           )}
@@ -205,11 +206,9 @@ function GenrePage({
   content: GenreContent;
   top: number;
 }) {
-  const { genre } = content;
+  const { genre, playlist } = content;
   const ref = { title: genre.title, id: genre.id };
 
-  const toast = useToast();
-  const featured = () => toast.defer('Featured playlists');
   const catalogue = usePlayCatalogue();
   return (
     <>
@@ -258,11 +257,20 @@ function GenrePage({
           <ReleaseGrid items={content.releases} onOpen={onOpen} carousel />
         </Section>
       ) : null}
-      {content.playlist && (
-        <Section title="Featured playlist" onSeeAll={featured}>
+      {playlist && (
+        <Section
+          title="Featured playlist"
+          onSeeAll={() => onOpen({ kind: 'playlists' })}
+        >
           <Pressable
-            accessibilityRole="button"
-            onPress={featured}
+            accessibilityRole="link"
+            onPress={() =>
+              onOpen({
+                kind: 'playlist',
+                title: playlist.title,
+                id: playlist.id,
+              })
+            }
             style={styles.playlist}
           >
             <CoverBackdrop
@@ -274,9 +282,9 @@ function GenrePage({
               ]}
             />
             <Text style={[type.overline, styles.amber]}>PLAYLIST</Text>
-            <Text style={type.section}>{content.playlist.title}</Text>
+            <Text style={type.section}>{playlist.title}</Text>
             <Text style={type.caption}>
-              {content.playlist.subtitle.replace('Playlist · ', '')}
+              {playlist.subtitle.replace('Playlist · ', '')}
             </Text>
           </Pressable>
         </Section>
@@ -339,19 +347,60 @@ function NewReleases({
   genre,
   onOpen,
 }: Pick<Props, 'onOpen'> & { genre?: GenreRef }) {
-  const [filter, setFilter] = useState('All');
   const load = useCatalog(
     `releases:${genre?.id ?? genre?.title ?? ''}`,
     source => source.releases(genre),
   );
-  const filters = load.data?.filters ?? [];
-  const items = load.data ? filterReleaseList(load.data, filter) : [];
   return (
     <>
       <PageTitle
         title={genre ? `New in ${genre.title}` : 'New Releases'}
         subtitle="Fresh from RSM artists."
       />
+      <FilteredGrid
+        load={load}
+        onOpen={onOpen}
+        empty="No releases match this filter."
+      />
+    </>
+  );
+}
+
+function Playlists({ onOpen }: Pick<Props, 'onOpen'>) {
+  const load = useCatalog('playlists', source => source.playlists());
+  return (
+    <>
+      <PageTitle
+        title="Playlists"
+        subtitle="Collections to play and explore."
+      />
+      <FilteredGrid
+        load={load}
+        onOpen={onOpen}
+        playlist
+        empty="No playlists to show yet."
+      />
+    </>
+  );
+}
+
+// Filter chips above a grid of covers. The first chip starts selected.
+function FilteredGrid({
+  load,
+  onOpen,
+  playlist,
+  empty,
+}: Pick<Props, 'onOpen'> & {
+  load: CatalogLoad<ReleaseList>;
+  playlist?: boolean;
+  empty: string;
+}) {
+  const [chosen, setFilter] = useState<string>();
+  const filters = load.data?.filters ?? [];
+  const filter = chosen ?? filters[0] ?? 'All';
+  const items = load.data ? filterReleaseList(load.data, filter) : [];
+  return (
+    <>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -383,12 +432,10 @@ function NewReleases({
         </CatalogStatus>
       ) : items.length ? (
         <View style={styles.inset}>
-          <ReleaseGrid items={items} onOpen={onOpen} />
+          <ReleaseGrid items={items} onOpen={onOpen} playlist={playlist} />
         </View>
       ) : (
-        <Text style={[styles.body, styles.empty]}>
-          No releases match this filter.
-        </Text>
+        <Text style={[styles.body, styles.empty]}>{empty}</Text>
       )}
     </>
   );
@@ -398,7 +445,12 @@ function ReleaseGrid({
   items,
   onOpen,
   carousel,
-}: Pick<Props, 'onOpen'> & { items: Cover[]; carousel?: boolean }) {
+  playlist,
+}: Pick<Props, 'onOpen'> & {
+  items: Cover[];
+  carousel?: boolean;
+  playlist?: boolean;
+}) {
   const { width } = useWindowDimensions();
   const catalogue = usePlayCatalogue();
   const tileWidth = carousel ? 160 : (width - 48 - 22) / 2;
@@ -406,9 +458,15 @@ function ReleaseGrid({
     <View key={item.id ?? item.title} style={{ width: tileWidth }}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel={`Open release ${item.title}`}
+        accessibilityLabel={`Open ${playlist ? 'playlist' : 'release'} ${
+          item.title
+        }`}
         onPress={() =>
-          onOpen({ kind: 'album', title: item.title, id: item.id })
+          onOpen({
+            kind: playlist ? 'playlist' : 'album',
+            title: item.title,
+            id: item.id,
+          })
         }
         style={styles.releaseLink}
       >
@@ -425,7 +483,12 @@ function ReleaseGrid({
         </Text>
       </Pressable>
       <View style={[styles.releasePlay, { top: tileWidth - 50 }]}>
-        <PlayDisc title={item.title} onPlay={() => catalogue.album(item)} />
+        <PlayDisc
+          title={item.title}
+          onPlay={() =>
+            playlist ? catalogue.playlist(item) : catalogue.album(item)
+          }
+        />
       </View>
     </View>
   ));
