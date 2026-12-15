@@ -162,6 +162,34 @@ export async function countEntity(entity: string, q?: Record<string, unknown>) {
   return typeof body === 'number' ? body : Number(body?.count ?? 0);
 }
 
+// Writes are limited to the member's own rows (handoff 05). Track, Album,
+// Artist and the subscription and payout entities are never written.
+export type MemberEntity = 'Like' | 'Playlist' | 'ListeningHistory';
+
+async function write<T>(path: string, method: 'POST' | 'PUT' | 'DELETE', data?: object) {
+  const res = await authorized(path, {
+    method,
+    ...(data ? { body: JSON.stringify(data) } : {}),
+  });
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  return (await res.json().catch(() => ({}))) as T;
+}
+
+export const createEntity = <T = Base44Record>(entity: MemberEntity, data: object) =>
+  write<T>(`/entities/${entity}`, 'POST', data);
+
+export const updateEntity = <T = Base44Record>(entity: MemberEntity, id: string, data: object) =>
+  write<T>(`/entities/${entity}/${encodeURIComponent(id)}`, 'PUT', data);
+
+// Deleting a row that is already gone counts as done.
+export async function deleteEntity(entity: MemberEntity, id: string) {
+  try {
+    await write(`/entities/${entity}/${encodeURIComponent(id)}`, 'DELETE');
+  } catch (error) {
+    if (!(error instanceof Base44HttpError && error.status === 404)) throw error;
+  }
+}
+
 // --- Sign-in ----------------------------------------------------------------
 
 const snapshot = (user: Base44User): MemberSnapshot => ({
@@ -177,6 +205,7 @@ async function remember(user: Base44User) {
   if (authToken) await saveSession({ token: authToken, member: cachedMember });
 }
 
+export const currentMemberEmail = () => cachedMember?.email;
 export const currentMemberIsPremium = () => cachedMember?.is_premium === true;
 
 export type RestoredSession = { user: Base44User; offline: boolean };
