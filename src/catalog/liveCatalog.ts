@@ -11,6 +11,7 @@ import {
   mapGenre,
   mapPlaylist,
   mapTrack,
+  playlistTrackIds,
   type Record_,
 } from './base44Mapping';
 import type {
@@ -307,13 +308,53 @@ export function createLiveCatalog(): CatalogSource {
 
     tracks: tracksByIds,
 
-    async playlistTracks({ id }) {
-      if (!id) return [];
-      const playlist = await getEntity<Record_>('Playlist', id);
-      const ids = (
-        Array.isArray(playlist?.track_ids) ? playlist.track_ids : []
-      ).map(String);
-      return tracksByIds(ids);
+    // Read fresh each time, so a playlist the member just edited, or one that
+    // was made private, never shows an old copy.
+    async playlist({ id, title }) {
+      const record = id
+        ? await getEntity<Record_>('Playlist', id)
+        : (
+            await queryEntity<Record_>('Playlist', {
+              q: { name: title, is_public: true },
+              limit: 1,
+            })
+          )[0];
+      if (!record) return undefined;
+      const ids = playlistTrackIds(record);
+      const tracks = await cached(`tracks:${ids.join()}`, () =>
+        tracksByIds(ids),
+      );
+      return {
+        ...mapPlaylist(record),
+        tracks,
+        missing: ids.length - tracks.length,
+      };
+    },
+
+    async playlists() {
+      const [featured, shared] = await Promise.all([
+        list('Playlist', {
+          q: { is_featured: true, is_public: true },
+          sort: '-created_date',
+          limit: 50,
+        }),
+        list('Playlist', {
+          q: { is_public: true },
+          sort: '-created_date',
+          limit: 100,
+        }),
+      ]);
+      const ids = new Set(featured.map(record => record.id));
+      return {
+        filters: featured.length ? ['Featured', 'All'] : ['All'],
+        items: [
+          ...featured.map(record => ({
+            ...mapPlaylist(record),
+            tags: ['Featured'],
+          })),
+          ...shared.filter(record => !ids.has(record.id)).map(mapPlaylist),
+        ],
+      };
     },
 
     searchIndex: () =>

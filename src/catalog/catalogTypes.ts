@@ -29,7 +29,7 @@ export type GenreTile = {
 export type ReleaseCover = Cover & { tags?: string[] };
 
 export type CatalogRoute = {
-  kind: 'album' | 'artist';
+  kind: 'album' | 'artist' | 'playlist';
   title: string;
   id?: string;
 };
@@ -58,6 +58,14 @@ export type ArtistDetail = {
   portrait?: ImageSourcePropType;
   genres?: string;
   about?: string;
+};
+
+export type PlaylistDetail = Cover & {
+  description?: string;
+  // Left out where only the cover is known, as in the preview.
+  tracks?: TrackCover[];
+  // Tracks on the list that are no longer in the catalogue.
+  missing?: number;
 };
 
 export type HomeCatalog = {
@@ -106,7 +114,12 @@ export interface CatalogSource {
   artist(route: CatalogRoute): Promise<ArtistDetail | undefined>;
   // The tracks that still exist, in the order asked for.
   tracks(ids: string[]): Promise<TrackCover[]>;
-  playlistTracks(playlist: GenreRef): Promise<TrackCover[]>;
+  // Any playlist the member may see: a public one or their own.
+  playlist(
+    route: Omit<CatalogRoute, 'kind'>,
+  ): Promise<PlaylistDetail | undefined>;
+  // Featured playlists first, then the other public ones.
+  playlists(): Promise<ReleaseList>;
   searchIndex(): Promise<SearchIndex>;
 }
 

@@ -1,6 +1,6 @@
 import type { ImageSourcePropType } from 'react-native';
 import { discoveryGenres } from './discoveryCatalog';
-import type { AlbumDetail, Cover, GenreTile, TrackCover } from './catalogTypes';
+import type { AlbumDetail, GenreTile, TrackCover } from './catalogTypes';
 
 // Pure mapping from Base44 records (handoff 03) to what the screens show.
 // Kept free of network code so it can be tested on its own.
@@ -63,15 +63,21 @@ export function mapAlbum(record: Record_): AlbumDetail {
   };
 }
 
-export function mapPlaylist(record: Record_): Cover {
-  const ids = Array.isArray(record.track_ids) ? record.track_ids : [];
+export const playlistTrackIds = (record: Record_) =>
+  (Array.isArray(record.track_ids) ? record.track_ids : []).map(String);
+
+// The owner's email stays out: it must never appear on a public page.
+export function mapPlaylist(record: Record_) {
   const count =
-    typeof record.track_count === 'number' ? record.track_count : ids.length;
+    typeof record.track_count === 'number'
+      ? record.track_count
+      : playlistTrackIds(record).length;
   return {
     id: String(record.id),
     title: text(record.name) ?? 'Playlist',
     subtitle: `Playlist · ${count} ${count === 1 ? 'track' : 'tracks'}`,
     artwork: artworkFrom(record.cover_image_url),
+    description: text(record.description),
   };
 }
 

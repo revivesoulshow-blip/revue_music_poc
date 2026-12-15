@@ -167,7 +167,7 @@ export function CataloguePlaybackProvider({
         });
       },
       playlist: (playlist: Cover) => {
-        run(() => source.playlistTracks(playlist));
+        run(async () => (await source.playlist(playlist))?.tracks ?? []);
       },
       genre: (genre: GenreRef, options?: Options) => {
         run(() => source.rankedTracks(genre), options);

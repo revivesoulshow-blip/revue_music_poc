@@ -141,7 +141,25 @@ describe('live catalogue', () => {
       },
     ],
     Artist: [{ id: 'ar-1', name: 'YAHRA', bio: 'Kingdom dance.' }],
-    Playlist: [],
+    Playlist: [
+      {
+        id: 'pl-1',
+        name: 'Community Mix',
+        owner_email: 'member@example.com',
+        is_public: true,
+        track_ids: ['tr-2', 'gone', 'tr-1'],
+        track_count: 9,
+      },
+      {
+        id: 'pl-2',
+        name: 'Sunday Gospel',
+        description: 'For the morning.',
+        is_public: true,
+        is_featured: true,
+        track_ids: [],
+      },
+      { id: 'pl-3', name: 'Secret', is_public: false, track_ids: [] },
+    ],
   };
 
   // Answers like Base44: q is a JSON filter on plain field equality, $or and $in.
@@ -154,6 +172,8 @@ describe('live catalogue', () => {
         ? (value as Record<string, unknown>[]).some(part =>
             matches(record, part),
           )
+        : value && typeof value === 'object' && '$in' in value
+        ? (value.$in as unknown[]).includes(record[field])
         : record[field] === value,
     );
 
@@ -257,6 +277,40 @@ describe('live catalogue', () => {
     expect(album?.tracks).toEqual([
       { id: 'tr-1', title: 'Gather', duration: '', premium: true },
     ]);
+  });
+
+  it('opens a playlist in its own order without the missing tracks', async () => {
+    serve();
+    const playlist = await createLiveCatalog().playlist({
+      title: 'Community Mix',
+      id: 'pl-1',
+    });
+    expect(playlist?.tracks?.map(track => track.id)).toEqual(['tr-2', 'tr-1']);
+    expect(playlist?.missing).toBe(1);
+    expect(JSON.stringify(playlist)).not.toContain('member@example.com');
+  });
+
+  it('reads a playlist again each time it is opened', async () => {
+    const requests = serve();
+    const catalog = createLiveCatalog();
+    const reads = () =>
+      requests.filter(url => url.pathname.endsWith('/Playlist/pl-1')).length;
+    await catalog.playlist({ title: 'Community Mix', id: 'pl-1' });
+    await catalog.playlist({ title: 'Community Mix', id: 'pl-1' });
+    expect(reads()).toBe(2);
+    expect(
+      await catalog.playlist({ title: 'Deleted', id: 'pl-9' }),
+    ).toBeUndefined();
+  });
+
+  it('lists featured playlists first and never private ones', async () => {
+    serve();
+    const list = await createLiveCatalog().playlists();
+    expect(list.filters).toEqual(['Featured', 'All']);
+    expect(list.items.map(item => item.id)).toEqual(['pl-2', 'pl-1']);
+    expect(filterReleaseList(list, 'Featured').map(item => item.title)).toEqual(
+      ['Sunday Gospel'],
+    );
   });
 
   it('scopes a genre page and its counts to the genre id', async () => {

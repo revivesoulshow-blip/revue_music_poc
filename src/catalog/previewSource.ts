@@ -68,6 +68,7 @@ export const previewCatalogSource: CatalogSource = {
   album: async ({ title }) => findAlbum(title),
   artist: async ({ title }) => findArtist(title),
   tracks: async () => [],
-  playlistTracks: async () => [],
+  playlist: async ({ title }) => playlists.find(item => item.title === title),
+  playlists: async () => ({ filters: ['All'], items: playlists }),
   searchIndex: async () => previewSearchIndex,
 };
