@@ -67,6 +67,7 @@ export const previewCatalogSource: CatalogSource = {
     genre ? discoverySections(genre.title)?.popular ?? [] : rankedTracks,
   album: async ({ title }) => findAlbum(title),
   artist: async ({ title }) => findArtist(title),
+  tracks: async () => [],
   playlistTracks: async () => [],
   searchIndex: async () => previewSearchIndex,
 };

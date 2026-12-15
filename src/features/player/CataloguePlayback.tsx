@@ -30,6 +30,8 @@ type Options = {
   // The track the member tapped. Without it, playback starts with the first
   // track they can play.
   start?: number;
+  // The same, for a list of ids that still has to be looked up.
+  startId?: string;
   shuffle?: boolean;
 };
 
@@ -37,6 +39,9 @@ type PlayCatalogue = {
   // A track is being fetched and has not started yet.
   starting: boolean;
   tracks: (tracks: TrackCover[], options?: Options) => void;
+  // Library songs, looked up first: only the catalogue knows which of them are
+  // Premium or no longer available.
+  songs: (ids: string[], options?: Options) => void;
   album: (route: Omit<CatalogRoute, 'kind'>) => void;
   playlist: (playlist: Cover) => void;
   genre: (genre: GenreRef, options?: Options) => void;
@@ -103,12 +108,14 @@ export function CataloguePlaybackProvider({
 
     async function run(
       load: () => Promise<TrackCover[]>,
-      { start, shuffle }: Options = {},
+      options: Options = {},
     ) {
       if (source.kind === 'preview') {
         toastRef.current.defer('Catalogue playback');
         return;
       }
+      const { startId, shuffle } = options;
+      let { start } = options;
       const request = ++latest;
       setStarting(true);
       let covers: TrackCover[] = [];
@@ -119,6 +126,13 @@ export function CataloguePlaybackProvider({
         if (!covers.length) {
           toastRef.current.show('There’s nothing to play here yet.');
           return;
+        }
+        if (startId !== undefined) {
+          start = covers.findIndex(cover => cover.id === startId);
+          if (start < 0) {
+            toastRef.current.show('This song isn’t available to play anymore.');
+            return;
+          }
         }
         await playCatalogue(covers.flatMap(toPlayable), { start, shuffle });
       } catch (error) {
@@ -142,6 +156,9 @@ export function CataloguePlaybackProvider({
     return {
       tracks: (tracks: TrackCover[], options?: Options) => {
         run(async () => tracks, options);
+      },
+      songs: (ids: string[], options?: Options) => {
+        run(() => source.tracks(ids), options);
       },
       album: (route: Omit<CatalogRoute, 'kind'>) => {
         run(async () => {
