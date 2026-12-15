@@ -12,6 +12,7 @@ import TrackPlayer, {
   useIsPlaying,
   useProgress,
 } from 'react-native-track-player';
+import { resume } from '../../../player/cataloguePlayback';
 import { sampleForUrl } from '../../library/libraryData';
 import { useLocalLibrary } from '../../library/LocalLibrary';
 import { Artwork } from '../../../components/Artwork';
@@ -86,20 +87,18 @@ export function HomeDock({
         <View style={[styles.mini, styles.feedback]}>
           <ActivityIndicator
             color={colors.primary}
-            accessibilityLabel="Loading sample playback"
+            accessibilityLabel="Loading playback"
           />
         </View>
       )}
       {showMiniPlayer && status === 'error' && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Retry sample playback"
+          accessibilityLabel="Retry playback"
           onPress={onRetryPlayback}
           style={[styles.mini, styles.feedback]}
         >
-          <Text style={type.caption}>
-            Sample playback is unavailable. Retry
-          </Text>
+          <Text style={type.caption}>Playback is unavailable. Retry</Text>
         </Pressable>
       )}
       <View
@@ -154,12 +153,9 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
   async function togglePlayback() {
     try {
       if (playRequested) await TrackPlayer.pause();
-      else await TrackPlayer.play();
+      else await resume();
     } catch {
-      Alert.alert(
-        'Playback unavailable',
-        'The sample track could not be played.',
-      );
+      Alert.alert('Playback unavailable', 'This track could not be played.');
     }
   }
 
@@ -170,9 +166,7 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
       <View style={styles.miniRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Open player for ${
-            track.title ?? 'sample audio'
-          }`}
+          accessibilityLabel={`Open player for ${track.title ?? 'this track'}`}
           onPress={onOpen}
           style={styles.track}
         >
@@ -217,7 +211,7 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
           hitSlop={4}
           onPress={togglePlayback}
           accessibilityRole="button"
-          accessibilityLabel={playRequested ? 'Pause' : 'Play sample track'}
+          accessibilityLabel={playRequested ? 'Pause' : 'Play'}
           style={styles.play}
         >
           <Image

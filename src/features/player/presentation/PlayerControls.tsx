@@ -15,6 +15,7 @@ import TrackPlayer, {
 } from 'react-native-track-player';
 import { GradientFill } from '../../../components/GradientFill';
 import { formatTime } from '../../../components/ProgressBar';
+import { resume } from '../../../player/cataloguePlayback';
 import { skip } from '../../../player/controls';
 import { colors, radius } from '../../../theme';
 
@@ -119,7 +120,7 @@ export function Transport({
         onPress={
           previewState
             ? undefined
-            : run(() => (requested ? TrackPlayer.pause() : TrackPlayer.play()))
+            : run(() => (requested ? TrackPlayer.pause() : resume()))
         }
         style={[styles.play, compact && styles.compactPlay]}
       >

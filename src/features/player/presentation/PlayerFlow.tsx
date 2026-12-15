@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Alert,
   Image,
@@ -21,15 +21,18 @@ import {
 import TrackPlayer, {
   RepeatMode,
   State,
+  type Track,
   useActiveTrack,
   usePlaybackState,
 } from 'react-native-track-player';
 import { StatusBanner } from '../../states/presentation/StatusBanner';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { placeholderArtwork } from '../../../catalog/base44Mapping';
 import { featuredRelease } from '../../../catalog/previewCatalog';
 import { Toast, useToast } from '../../../components/Toast';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
+import { isCatalogueTrack, resume } from '../../../player/cataloguePlayback';
 import { usePlayerQueue } from '../usePlayerQueue';
 import {
   IconButton,
@@ -76,8 +79,19 @@ export function PlayerFlow({
   const toast = useToast();
   const track = useActiveTrack();
   const playback = usePlaybackState();
-  const [previewDismissed, setPreviewDismissed] = useState(false);
-  const showEnded = designPreview === 'ended' && !previewDismissed;
+  const livePreview =
+    !designPreview && track?.isPreview ? (track as Track) : undefined;
+  // The preview whose "Preview ended" sheet was closed.
+  const [dismissedPreview, setDismissedPreview] = useState<string>();
+  const previewId = designPreview ? 'design' : String(livePreview?.id ?? '');
+  const previewEnded = designPreview
+    ? designPreview === 'ended'
+    : !!livePreview && playback.state === State.Ended;
+  const showEnded = previewEnded && dismissedPreview !== previewId;
+  useEffect(() => {
+    // Playing the preview again can show the sheet again.
+    if (!previewEnded) setDismissedPreview(undefined);
+  }, [previewEnded]);
   const editingPlaylists = page === 'playlists' || page === 'newPlaylist';
   const contentHidden = page === 'options' || editingPlaylists || showEnded;
   const displayTitle = designPreview ? featuredRelease.title : track?.title;
@@ -93,8 +107,11 @@ export function PlayerFlow({
   async function retryTrack() {
     setRetrying(true);
     try {
-      await TrackPlayer.retry();
-      await TrackPlayer.play();
+      if (isCatalogueTrack(track)) await resume();
+      else {
+        await TrackPlayer.retry();
+        await TrackPlayer.play();
+      }
     } catch {
       showError('Could not retry this track.');
     } finally {
@@ -117,7 +134,7 @@ export function PlayerFlow({
   };
 
   const goBack = () => {
-    if (showEnded) setPreviewDismissed(true);
+    if (showEnded) setDismissedPreview(previewId);
     else if (page === 'newPlaylist') navigate('playlists');
     else if (page === 'playlists') navigate('options');
     else if (page === 'player') onClose();
@@ -253,6 +270,9 @@ export function PlayerFlow({
                     </Text>
                   ) : null}
                   {!!designPreview && <PremiumPreviewBadge />}
+                  {livePreview && (
+                    <PremiumPreviewBadge seconds={livePreview.previewSeconds} />
+                  )}
                 </View>
                 <IconButton
                   label={
@@ -358,9 +378,19 @@ export function PlayerFlow({
         )}
         {showEnded && (
           <PreviewEndedSheet
-            track={featuredRelease}
+            track={
+              livePreview
+                ? {
+                    title: livePreview.title ?? '',
+                    subtitle: livePreview.artist ?? '',
+                    artwork: livePreview.artwork
+                      ? { uri: livePreview.artwork }
+                      : placeholderArtwork,
+                  }
+                : featuredRelease
+            }
             bottomInset={bottom}
-            onClose={() => setPreviewDismissed(true)}
+            onClose={() => setDismissedPreview(previewId)}
           />
         )}
         {editingPlaylists && playlistSong && (

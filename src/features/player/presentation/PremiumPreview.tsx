@@ -1,11 +1,11 @@
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
-import type { Cover } from '../../../catalog/previewCatalog';
+import type { Cover } from '../../../catalog/catalogTypes';
 import { colors, radius } from '../../../theme';
 import { playerType } from './PlayerControls';
 
 export type PlayerDesignPreview = 'playing' | 'ended';
 
-export function PremiumPreviewBadge() {
+export function PremiumPreviewBadge({ seconds = 30 }: { seconds?: number }) {
   return (
     <View style={styles.badgeRow}>
       <View style={styles.badge}>
@@ -16,7 +16,7 @@ export function PremiumPreviewBadge() {
         />
         <Text style={[playerType.overline, styles.badgeLabel]}>PREMIUM</Text>
       </View>
-      <Text style={playerType.caption}>30-second preview</Text>
+      <Text style={playerType.caption}>{seconds}-second preview</Text>
     </View>
   );
 }
