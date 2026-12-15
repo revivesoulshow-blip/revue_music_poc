@@ -1,0 +1,181 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
+import { Image } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCatalogSource } from '../../catalog/CatalogProvider';
+import type {
+  AlbumDetail,
+  CatalogRoute,
+  Cover,
+  GenreRef,
+  TrackCover,
+} from '../../catalog/catalogTypes';
+import { useToast } from '../../components/Toast';
+import { AudioRefused } from '../../data/signedAudio';
+import {
+  onTrackSkipped,
+  playCatalogue,
+  type CatalogueTrack,
+} from '../../player/cataloguePlayback';
+import { PremiumSheet } from './presentation/PremiumSheet';
+
+type Options = {
+  // The track the member tapped. Without it, playback starts with the first
+  // track they can play.
+  start?: number;
+  shuffle?: boolean;
+};
+
+type PlayCatalogue = {
+  // A track is being fetched and has not started yet.
+  starting: boolean;
+  tracks: (tracks: TrackCover[], options?: Options) => void;
+  album: (route: Omit<CatalogRoute, 'kind'>) => void;
+  playlist: (playlist: Cover) => void;
+  genre: (genre: GenreRef, options?: Options) => void;
+};
+
+const PlaybackContext = createContext<PlayCatalogue | null>(null);
+
+// An album's tracks as playable rows.
+export const albumTracks = (album: AlbumDetail): TrackCover[] =>
+  (album.tracks ?? []).map(track => ({
+    id: track.id,
+    title: track.title,
+    subtitle: album.subtitle,
+    artwork: album.artwork,
+    premium: track.premium,
+    albumId: album.id,
+    albumTitle: album.title,
+  }));
+
+function toPlayable(cover: TrackCover): CatalogueTrack[] {
+  if (!cover.id) return [];
+  const artwork = Image.resolveAssetSource(cover.artwork);
+  return [
+    {
+      id: cover.id,
+      title: cover.title,
+      artist: cover.subtitle,
+      album: cover.albumTitle,
+      artworkUrl:
+        // The player can only show artwork it can download.
+        artwork && /^https?:/i.test(artwork.uri) ? artwork.uri : undefined,
+      premium: cover.premium,
+    },
+  ];
+}
+
+export function CataloguePlaybackProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const source = useCatalogSource();
+  const { bottom } = useSafeAreaInsets();
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
+  const [starting, setStarting] = useState(false);
+  const [premiumItem, setPremiumItem] = useState<Cover>();
+
+  useEffect(
+    () =>
+      onTrackSkipped(({ title, reason }) =>
+        toastRef.current.show(
+          reason === 'premium'
+            ? `Skipped “${title}”, which is for Premium members.`
+            : `Skipped “${title}”, which isn’t available to play.`,
+        ),
+      ),
+    [],
+  );
+
+  const play = useMemo(() => {
+    let latest = 0;
+
+    async function run(
+      load: () => Promise<TrackCover[]>,
+      { start, shuffle }: Options = {},
+    ) {
+      if (source.kind === 'preview') {
+        toastRef.current.defer('Catalogue playback');
+        return;
+      }
+      const request = ++latest;
+      setStarting(true);
+      let covers: TrackCover[] = [];
+      try {
+        covers = (await load()).filter(cover => cover.id);
+        // A newer tap wins over a list that was still loading.
+        if (request !== latest) return;
+        if (!covers.length) {
+          toastRef.current.show('There’s nothing to play here yet.');
+          return;
+        }
+        await playCatalogue(covers.flatMap(toPlayable), { start, shuffle });
+      } catch (error) {
+        if (request !== latest) return;
+        const item = covers[start ?? 0];
+        if (error instanceof AudioRefused && item) {
+          if (error.reason === 'premium') setPremiumItem(item);
+          else
+            toastRef.current.show(
+              `“${item.title}” isn’t available to play right now.`,
+            );
+        } else
+          toastRef.current.show(
+            'Couldn’t start playback. Check your connection and try again.',
+          );
+      } finally {
+        if (request === latest) setStarting(false);
+      }
+    }
+
+    return {
+      tracks: (tracks: TrackCover[], options?: Options) => {
+        run(async () => tracks, options);
+      },
+      album: (route: Omit<CatalogRoute, 'kind'>) => {
+        run(async () => {
+          const album = await source.album({ ...route, kind: 'album' });
+          return album ? albumTracks(album) : [];
+        });
+      },
+      playlist: (playlist: Cover) => {
+        run(() => source.playlistTracks(playlist));
+      },
+      genre: (genre: GenreRef, options?: Options) => {
+        run(() => source.rankedTracks(genre), options);
+      },
+    };
+  }, [source]);
+
+  const value = useMemo(() => ({ ...play, starting }), [play, starting]);
+
+  return (
+    <PlaybackContext.Provider value={value}>
+      {children}
+      {premiumItem && (
+        <PremiumSheet
+          item={premiumItem}
+          bottomInset={bottom}
+          onClose={() => setPremiumItem(undefined)}
+        />
+      )}
+    </PlaybackContext.Provider>
+  );
+}
+
+export function usePlayCatalogue() {
+  const value = useContext(PlaybackContext);
+  if (!value) throw new Error('CataloguePlaybackProvider is missing.');
+  return value;
+}

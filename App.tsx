@@ -5,6 +5,7 @@ import type { AuthMember } from './src/features/auth/authGateway';
 import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
 import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
+import { CataloguePlaybackProvider } from './src/features/player/CataloguePlayback';
 import { LaunchScreen } from './src/features/launch/presentation/LaunchScreen';
 import type { PlayerDesignPreview } from './src/features/player/presentation/PremiumPreview';
 import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
@@ -160,20 +161,22 @@ function App() {
         <ToastProvider>
           <CatalogProvider source={catalog}>
             <LocalLibraryProvider>
-              <BrowseHomeScreen
-                member={entry.member}
-                membership={
-                  entry.membershipPreview ?? membershipOf(entry.member)
-                }
-                playerPreview={entry.playerPreview}
-                onSignOut={signOut}
-                onChangePassword={
-                  memberId
-                    ? (current, next) =>
-                        changeBase44Password(memberId, current, next)
-                    : undefined
-                }
-              />
+              <CataloguePlaybackProvider>
+                <BrowseHomeScreen
+                  member={entry.member}
+                  membership={
+                    entry.membershipPreview ?? membershipOf(entry.member)
+                  }
+                  playerPreview={entry.playerPreview}
+                  onSignOut={signOut}
+                  onChangePassword={
+                    memberId
+                      ? (current, next) =>
+                          changeBase44Password(memberId, current, next)
+                      : undefined
+                  }
+                />
+              </CataloguePlaybackProvider>
             </LocalLibraryProvider>
           </CatalogProvider>
         </ToastProvider>
