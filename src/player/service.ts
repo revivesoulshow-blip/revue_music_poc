@@ -107,4 +107,11 @@ export async function PlaybackService() {
     const track = await TrackPlayer.getActiveTrack();
     sessionLog.add('heartbeat', `Playing ${formatDuration(e.position)} into ${track?.title ?? 'track'}`);
   });
+
+  // Android runs this as a background task and stops all JS timers once it
+  // finishes while the app is in the background. fetch needs a timer to deliver
+  // its answer, so without this no audio link arrives with the screen locked
+  // and playback stops after the current song. The task lasts as long as the
+  // player does.
+  if (Platform.OS === 'android') await new Promise<never>(() => {});
 }
