@@ -114,7 +114,11 @@ export function ProfileScreen({
           <MembershipPage membership={membership} onBack={closePage} />
         )}
         {page === 'details' && (
-          <PersonalDetails member={member} onBack={closePage} />
+          <PersonalDetails
+            member={member}
+            premium={membership === 'premium'}
+            onBack={closePage}
+          />
         )}
         {page === 'password' && (
           <PasswordPage

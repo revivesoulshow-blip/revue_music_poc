@@ -27,9 +27,11 @@ import {
 
 export function PersonalDetails({
   member,
+  premium,
   onBack,
 }: {
   member: AuthMember;
+  premium: boolean;
   onBack: () => void;
 }) {
   const toast = useToast();
@@ -39,7 +41,11 @@ export function PersonalDetails({
       <ProfileHeader title="Personal details" onBack={onBack} />
       <View style={styles.details}>
         <View style={styles.avatarWrap}>
-          <ProfileAvatar initials={memberInitials(member)} premium large />
+          <ProfileAvatar
+            initials={memberInitials(member)}
+            premium={premium}
+            large
+          />
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Change profile photo"
