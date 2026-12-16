@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { skip } from './controls';
-import { limitPreviewRepeat, onPlaying, recoverPlayback, resume, watchStall } from './cataloguePlayback';
+import { continueAfterQueue, limitPreviewRepeat, onPlaying, recoverPlayback, resume, watchStall } from './cataloguePlayback';
 import { PLAYER_OPTIONS } from './setup';
 import { formatDuration, sessionLog } from './sessionLog';
 
@@ -50,6 +50,12 @@ export async function PlaybackService() {
       return;
     }
     sessionLog.add('track', `Now playing: ${e.track.title} — ${e.track.artist ?? ''}`);
+  });
+
+  TrackPlayer.addEventListener(Event.PlaybackQueueEnded, () => {
+    continueAfterQueue().catch(err =>
+      sessionLog.add('error', `Autoplay could not continue: ${withoutLinks(String(err))}`),
+    );
   });
 
   TrackPlayer.addEventListener(Event.PlaybackError, async e => {

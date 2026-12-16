@@ -19,6 +19,7 @@ import type {
 } from '../../catalog/catalogTypes';
 import { useToast } from '../../components/Toast';
 import { AudioRefused } from '../../data/signedAudio';
+import { setSimilarFinder } from '../../player/autoplay';
 import {
   onTrackSkipped,
   playCatalogue,
@@ -104,6 +105,14 @@ export function CataloguePlaybackProvider({
         ),
       ),
     [],
+  );
+
+  useEffect(
+    () =>
+      setSimilarFinder(async trackId =>
+        (await source.similar(trackId)).flatMap(toPlayable),
+      ),
+    [source],
   );
 
   const play = useMemo(() => {
