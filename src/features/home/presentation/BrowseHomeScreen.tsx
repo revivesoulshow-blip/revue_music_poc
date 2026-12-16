@@ -53,6 +53,7 @@ type Props = {
   membership: MembershipState;
   playerPreview?: { mode: PlayerDesignPreview };
   onSignOut: () => Promise<void>;
+  onRefreshMember?: () => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
 };
 
@@ -61,6 +62,7 @@ export function BrowseHomeScreen({
   membership,
   playerPreview,
   onSignOut,
+  onRefreshMember,
   onChangePassword,
 }: Props) {
   const premium = membership === 'premium';
@@ -311,6 +313,7 @@ export function BrowseHomeScreen({
             onBack={showHome}
             onNavigate={setProfilePage}
             onSignOut={onSignOut}
+            onRefreshMember={onRefreshMember}
             onChangePassword={onChangePassword}
           />
         </View>

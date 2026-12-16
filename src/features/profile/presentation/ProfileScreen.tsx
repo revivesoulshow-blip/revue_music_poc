@@ -1,10 +1,11 @@
 import { useToast } from '../../../components/Toast';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   BackHandler,
   Image,
   Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Switch,
@@ -12,6 +13,10 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import {
+  fetchBillingNotice,
+  type BillingNotice,
+} from '../../../data/membership';
 import type { AuthMember } from '../../auth/authGateway';
 import { useLibrary } from '../../library/LibraryContext';
 import { colors, radius } from '../../../theme';
@@ -40,6 +45,8 @@ type Props = {
   onNavigate: (page: ProfilePage) => void;
   onBack: () => void;
   onSignOut: () => Promise<void>;
+  // Re-reads the member from the server. Absent in the design previews.
+  onRefreshMember?: () => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
 };
 
@@ -52,10 +59,42 @@ export function ProfileScreen({
   onNavigate,
   onBack,
   onSignOut,
+  onRefreshMember,
   onChangePassword,
 }: Props) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [billing, setBilling] = useState<BillingNotice>();
+  const latestRefresh = useRef(0);
+  const toast = useToast();
+  const onMembership = page === 'membership';
+
+  const refresh = useCallback(async () => {
+    if (!onRefreshMember) return true;
+    const request = ++latestRefresh.current;
+    const results = await Promise.allSettled([
+      onRefreshMember(),
+      onMembership
+        ? fetchBillingNotice().then(notice => {
+            if (request === latestRefresh.current) setBilling(notice);
+          })
+        : undefined,
+    ]);
+    return results.every(result => result.status === 'fulfilled');
+  }, [onRefreshMember, onMembership]);
+
+  useEffect(() => {
+    if (onMembership) refresh();
+  }, [onMembership, refresh]);
+
+  async function pullToRefresh() {
+    setRefreshing(true);
+    const complete = await refresh();
+    setRefreshing(false);
+    if (!complete)
+      toast.show('Could not refresh your membership. Try again in a moment.');
+  }
 
   useEffect(() => {
     const handler = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -97,6 +136,18 @@ export function ProfileScreen({
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          onRefreshMember && (page === 'overview' || onMembership) ? (
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={pullToRefresh}
+              progressViewOffset={top}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+              progressBackgroundColor={colors.card}
+            />
+          ) : undefined
+        }
         contentContainerStyle={[
           styles.scrollContent,
           { paddingTop: top, paddingBottom: scrollBottom },
@@ -111,7 +162,12 @@ export function ProfileScreen({
           />
         )}
         {page === 'membership' && (
-          <MembershipPage membership={membership} onBack={closePage} />
+          <MembershipPage
+            member={member}
+            membership={membership}
+            billing={billing}
+            onBack={closePage}
+          />
         )}
         {page === 'details' && (
           <PersonalDetails
@@ -156,7 +212,7 @@ function Overview({
     ? 'All premium tracks unlocked.'
     : membership === 'standard'
     ? 'Premium-only tracks show a lock.'
-    : 'Live membership status is pending.';
+    : 'Pull down to check again.';
 
   return (
     <View style={styles.overview}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
@@ -112,22 +112,23 @@ function App() {
   // Re-read membership when the app comes back to the foreground, so a
   // Premium change shows without signing in again (handoff 02).
   const signedIn = entry.screen === 'home' && !entry.membershipPreview;
+  const refreshMember = useCallback(async () => {
+    const member = await base44AuthGateway.refreshMember();
+    setEntry(current =>
+      current.screen === 'home' &&
+      !current.membershipPreview &&
+      current.member.id === member.id
+        ? { ...current, member }
+        : current,
+    );
+  }, []);
   useEffect(() => {
     if (!signedIn) return;
     const subscription = AppState.addEventListener('change', state => {
-      if (state !== 'active') return;
-      base44AuthGateway.refreshMember().then(
-        member =>
-          setEntry(current =>
-            current.screen === 'home' && !current.membershipPreview
-              ? { ...current, member }
-              : current,
-          ),
-        () => {},
-      );
+      if (state === 'active') refreshMember().catch(() => {});
     });
     return () => subscription.remove();
-  }, [signedIn]);
+  }, [signedIn, refreshMember]);
 
   const memberId = entry.screen === 'home' ? entry.member.id : undefined;
   // Signed-in members browse the live catalogue; the dev-menu previews keep
@@ -173,6 +174,7 @@ function App() {
                   }
                   playerPreview={entry.playerPreview}
                   onSignOut={signOut}
+                  onRefreshMember={signedIn ? refreshMember : undefined}
                   onChangePassword={
                     memberId
                       ? (current, next) =>

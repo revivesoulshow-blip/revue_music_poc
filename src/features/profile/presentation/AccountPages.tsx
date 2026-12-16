@@ -10,10 +10,12 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import type { BillingNotice } from '../../../data/membership';
 import type { AuthMember } from '../../auth/authGateway';
 import { colors, radius } from '../../../theme';
 import {
   memberInitials,
+  memberSince,
   passwordIssue,
   type MembershipState,
 } from '../profileModel';
@@ -278,13 +280,18 @@ function PasswordField({
 }
 
 export function MembershipPage({
+  member,
   membership,
+  billing,
   onBack,
 }: {
+  member: AuthMember;
   membership: MembershipState;
+  billing?: BillingNotice;
   onBack: () => void;
 }) {
   const premium = membership === 'premium';
+  const since = memberSince(member);
   return (
     <>
       <Image
@@ -311,15 +318,25 @@ export function MembershipPage({
               <Text style={[profileType.caption, styles.active]}>● Active</Text>
             )}
           </View>
-          {premium && (
+          {!!since && (
             <View style={styles.planSince}>
               <Text style={[profileType.body, profileType.muted]}>
                 Member since
               </Text>
-              <Text style={profileType.strong}>14 March 2026</Text>
+              <Text style={profileType.strong}>{since}</Text>
             </View>
           )}
         </View>
+        {billing && (
+          <View accessibilityLiveRegion="polite" style={styles.billing}>
+            <Text style={profileType.body}>{billing.message}</Text>
+            {billing.contactSupport && (
+              <Text style={profileType.caption}>
+                For help with your billing, contact Revive Soul Music support.
+              </Text>
+            )}
+          </View>
+        )}
         {premium ? (
           <>
             <Text style={profileType.overline}>INCLUDED WITH PREMIUM</Text>
@@ -344,7 +361,7 @@ export function MembershipPage({
           <Text style={profileType.body}>
             {membership === 'standard'
               ? 'Premium-only tracks show a lock.'
-              : 'Live membership status isn’t connected in this build.'}
+              : 'We couldn’t confirm your membership. Pull down to check again.'}
           </Text>
         )}
       </View>
@@ -442,6 +459,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 12,
     paddingBottom: 12,
+  },
+  billing: {
+    gap: 6,
+    padding: 16,
+    borderRadius: radius.lg,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.cardBorder,
   },
   active: {
     color: colors.success,
