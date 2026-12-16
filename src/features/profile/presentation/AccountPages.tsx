@@ -1,6 +1,7 @@
 import { useToast } from '../../../components/Toast';
 import { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Image,
   Keyboard,
   Pressable,
@@ -11,6 +12,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import type { BillingNotice } from '../../../data/membership';
+import type { PhotoFile } from '../../../data/memberPhoto';
 import type { AuthMember } from '../../auth/authGateway';
 import { colors, radius } from '../../../theme';
 import {
@@ -19,6 +21,7 @@ import {
   passwordIssue,
   type MembershipState,
 } from '../profileModel';
+import { pickPhoto } from '../pickPhoto';
 import {
   MembershipMark,
   ProfileAvatar,
@@ -30,14 +33,41 @@ import {
 export function PersonalDetails({
   member,
   premium,
+  onChangePhoto,
   onBack,
 }: {
   member: AuthMember;
   premium: boolean;
+  // Absent in the design previews.
+  onChangePhoto?: (photo: PhotoFile) => Promise<void>;
   onBack: () => void;
 }) {
   const toast = useToast();
-  const changePhoto = () => toast.defer('Profile photo editing');
+  const [saving, setSaving] = useState(false);
+  // The chosen photo, shown while it uploads and until this page closes.
+  const [chosen, setChosen] = useState<string>();
+
+  async function changePhoto() {
+    if (saving) return;
+    if (!onChangePhoto) {
+      toast.defer('Profile photo editing');
+      return;
+    }
+    setSaving(true);
+    try {
+      const photo = await pickPhoto();
+      if (!photo) return;
+      setChosen(photo.uri);
+      await onChangePhoto(photo);
+      toast.show('Photo updated.');
+    } catch {
+      setChosen(undefined);
+      toast.show('Could not update your photo. Try again in a moment.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <>
       <ProfileHeader title="Personal details" onBack={onBack} />
@@ -45,12 +75,21 @@ export function PersonalDetails({
         <View style={styles.avatarWrap}>
           <ProfileAvatar
             initials={memberInitials(member)}
+            photoUrl={chosen ?? member.photoUrl}
             premium={premium}
             large
           />
+          {/* Runs behind the picker too, so it is there as soon as that closes. */}
+          {saving && (
+            <View style={styles.uploading}>
+              <ActivityIndicator color={colors.text} />
+            </View>
+          )}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Change profile photo"
+            accessibilityState={{ disabled: saving, busy: saving }}
+            disabled={saving}
             onPress={changePhoto}
             style={styles.cameraBubble}
           >
@@ -61,9 +100,15 @@ export function PersonalDetails({
             />
           </Pressable>
         </View>
-        <Pressable accessibilityRole="button" onPress={changePhoto} hitSlop={8}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: saving, busy: saving }}
+          disabled={saving}
+          onPress={changePhoto}
+          hitSlop={8}
+        >
           <Text style={[profileType.strong, profileType.amber]}>
-            Change photo
+            {saving && chosen ? 'Saving photo…' : 'Change photo'}
           </Text>
         </Pressable>
         <View style={styles.fields}>
@@ -79,7 +124,7 @@ export function PersonalDetails({
             </Text>
           </View>
           <Text style={profileType.caption}>
-            Name and photo changes aren’t available in the app yet.
+            Name changes aren’t available in the app yet.
           </Text>
           <View style={styles.email}>
             <Image
@@ -377,6 +422,13 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   avatarWrap: { position: 'relative' },
+  uploading: {
+    ...StyleSheet.absoluteFill,
+    borderRadius: radius.pill,
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   cameraBubble: {
     position: 'absolute',
     bottom: 0,

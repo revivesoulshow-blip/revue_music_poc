@@ -27,6 +27,8 @@ import { DiscoveryScreen } from '../../discovery/presentation/DiscoveryScreen';
 import { LibrarySampleObserver } from '../../library/LocalLibrary';
 import { LibraryScreen } from '../../library/presentation/LibraryScreen';
 import type { AuthMember } from '../../auth/authGateway';
+import { MemberPhoto } from '../../../components/MemberPhoto';
+import type { PhotoFile } from '../../../data/memberPhoto';
 import type { MembershipState, ProfilePage } from '../../profile/profileModel';
 import { ProfileScreen } from '../../profile/presentation/ProfileScreen';
 import type { PlayerDesignPreview } from '../../player/presentation/PremiumPreview';
@@ -54,6 +56,7 @@ type Props = {
   playerPreview?: { mode: PlayerDesignPreview };
   onSignOut: () => Promise<void>;
   onRefreshMember?: () => Promise<void>;
+  onChangePhoto?: (photo: PhotoFile) => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
 };
 
@@ -63,6 +66,7 @@ export function BrowseHomeScreen({
   playerPreview,
   onSignOut,
   onRefreshMember,
+  onChangePhoto,
   onChangePassword,
 }: Props) {
   const premium = membership === 'premium';
@@ -202,6 +206,7 @@ export function BrowseHomeScreen({
               <Text style={[type.strong, styles.initial]}>
                 {Array.from(name)[0].toLocaleUpperCase()}
               </Text>
+              <MemberPhoto uri={member.photoUrl} />
             </View>
           </View>
           {home?.featured && (
@@ -314,6 +319,7 @@ export function BrowseHomeScreen({
             onNavigate={setProfilePage}
             onSignOut={onSignOut}
             onRefreshMember={onRefreshMember}
+            onChangePhoto={onChangePhoto}
             onChangePassword={onChangePassword}
           />
         </View>
@@ -436,6 +442,7 @@ const styles = StyleSheet.create({
   },
   greeting: { flex: 1, gap: 2 },
   avatar: {
+    overflow: 'hidden',
     width: 44,
     height: 44,
     alignItems: 'center',

@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
-import { base44AuthGateway } from './src/features/auth/base44AuthGateway';
+import {
+  base44AuthGateway,
+  toMember,
+} from './src/features/auth/base44AuthGateway';
 import { AuthFlow } from './src/features/auth/presentation/AuthFlow';
 import { BrowseHomeScreen } from './src/features/home/presentation/BrowseHomeScreen';
 import { CataloguePlaybackProvider } from './src/features/player/CataloguePlayback';
@@ -21,6 +24,7 @@ import {
   onSessionExpired,
   signOutBase44,
 } from './src/data/base44Source';
+import { saveMemberPhoto, type PhotoFile } from './src/data/memberPhoto';
 import { resetPlaybackSession } from './src/player/setup';
 import {
   previewMember,
@@ -112,8 +116,7 @@ function App() {
   // Re-read membership when the app comes back to the foreground, so a
   // Premium change shows without signing in again (handoff 02).
   const signedIn = entry.screen === 'home' && !entry.membershipPreview;
-  const refreshMember = useCallback(async () => {
-    const member = await base44AuthGateway.refreshMember();
+  const showMember = useCallback((member: AuthMember) => {
     setEntry(current =>
       current.screen === 'home' &&
       !current.membershipPreview &&
@@ -122,6 +125,15 @@ function App() {
         : current,
     );
   }, []);
+  const refreshMember = useCallback(
+    async () => showMember(await base44AuthGateway.refreshMember()),
+    [showMember],
+  );
+  const changePhoto = useCallback(
+    async (photo: PhotoFile) =>
+      showMember(toMember(await saveMemberPhoto(photo))),
+    [showMember],
+  );
   useEffect(() => {
     if (!signedIn) return;
     const subscription = AppState.addEventListener('change', state => {
@@ -175,6 +187,7 @@ function App() {
                   playerPreview={entry.playerPreview}
                   onSignOut={signOut}
                   onRefreshMember={signedIn ? refreshMember : undefined}
+                  onChangePhoto={signedIn ? changePhoto : undefined}
                   onChangePassword={
                     memberId
                       ? (current, next) =>

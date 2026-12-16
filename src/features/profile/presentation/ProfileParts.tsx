@@ -7,6 +7,7 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import { MemberPhoto } from '../../../components/MemberPhoto';
 import { Gradient } from '../../../components/Gradient';
 import { colors, gradient, radius } from '../../../theme';
 
@@ -102,10 +103,12 @@ export function ProfileHeader({
 
 export function ProfileAvatar({
   initials,
+  photoUrl,
   premium,
   large,
 }: {
   initials: string;
+  photoUrl?: string;
   premium?: boolean;
   large?: boolean;
 }) {
@@ -127,6 +130,7 @@ export function ProfileAvatar({
       >
         {initials}
       </Text>
+      <MemberPhoto uri={photoUrl} />
     </View>
   );
 }
@@ -316,6 +320,7 @@ const styles = StyleSheet.create({
   },
   backIcon: { width: 24, height: 24 },
   avatar: {
+    overflow: 'hidden',
     borderRadius: radius.pill,
     alignItems: 'center',
     justifyContent: 'center',

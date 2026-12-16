@@ -17,6 +17,7 @@ import {
   fetchBillingNotice,
   type BillingNotice,
 } from '../../../data/membership';
+import type { PhotoFile } from '../../../data/memberPhoto';
 import type { AuthMember } from '../../auth/authGateway';
 import { useLibrary } from '../../library/LibraryContext';
 import { colors, radius } from '../../../theme';
@@ -47,6 +48,7 @@ type Props = {
   onSignOut: () => Promise<void>;
   // Re-reads the member from the server. Absent in the design previews.
   onRefreshMember?: () => Promise<void>;
+  onChangePhoto?: (photo: PhotoFile) => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
 };
 
@@ -60,6 +62,7 @@ export function ProfileScreen({
   onBack,
   onSignOut,
   onRefreshMember,
+  onChangePhoto,
   onChangePassword,
 }: Props) {
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -173,6 +176,7 @@ export function ProfileScreen({
           <PersonalDetails
             member={member}
             premium={membership === 'premium'}
+            onChangePhoto={onChangePhoto}
             onBack={closePage}
           />
         )}
@@ -229,7 +233,11 @@ function Overview({
         Profile
       </Text>
       <View style={styles.member}>
-        <ProfileAvatar initials={memberInitials(member)} premium={premium} />
+        <ProfileAvatar
+          initials={memberInitials(member)}
+          photoUrl={member.photoUrl}
+          premium={premium}
+        />
         <View style={styles.memberText}>
           <Text style={profileType.heading} numberOfLines={2}>
             {memberName(member)}
