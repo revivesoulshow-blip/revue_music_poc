@@ -198,6 +198,7 @@ const snapshot = (user: Base44User): MemberSnapshot => ({
   full_name: typeof user.full_name === 'string' ? user.full_name : undefined,
   // Only a strict true is Premium (handoff 02, section 1).
   is_premium: user.is_premium === true,
+  created_date: typeof user.created_date === 'string' ? user.created_date : undefined,
 });
 
 async function remember(user: Base44User) {

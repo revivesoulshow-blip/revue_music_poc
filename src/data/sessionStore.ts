@@ -14,6 +14,7 @@ export type MemberSnapshot = {
   email?: string;
   full_name?: string;
   is_premium?: boolean;
+  created_date?: string;
 };
 
 export type StoredSession = { token: string; member?: MemberSnapshot };

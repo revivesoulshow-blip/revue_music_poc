@@ -21,6 +21,8 @@ export function toMember(user: Base44User): AuthMember {
     fullName,
     email: user.email,
     premium: user.is_premium === true,
+    joined:
+      typeof user.created_date === 'string' ? user.created_date : undefined,
   };
 }
 

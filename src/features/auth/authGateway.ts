@@ -5,6 +5,8 @@ export type AuthMember = {
   email?: string;
   // From the member record's is_premium. Undefined when it is not known yet.
   premium?: boolean;
+  // When the account was created, as the server sent it.
+  joined?: string;
 };
 export type SignInResult =
   | { status: 'signed-in'; member: AuthMember }
