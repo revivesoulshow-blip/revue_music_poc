@@ -1,7 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useRef, useState } from 'react';
-
-const key = 'rsm.profile.autoplay.v1';
+import { isAutoplayOn, saveAutoplay } from '../../player/autoplay';
+import { removeAutoplayTracks } from '../../player/cataloguePlayback';
 
 export function useAutoplayPreference() {
   const [value, setValue] = useState(true);
@@ -9,12 +8,9 @@ export function useAutoplayPreference() {
   const pendingWrite = useRef(Promise.resolve());
   useEffect(() => {
     let mounted = true;
-    AsyncStorage.getItem(key)
-      .then(saved => {
-        if (mounted && !edited.current && saved !== null)
-          setValue(saved === 'true');
-      })
-      .catch(() => {});
+    isAutoplayOn().then(on => {
+      if (mounted && !edited.current) setValue(on);
+    });
     return () => {
       mounted = false;
     };
@@ -26,7 +22,8 @@ export function useAutoplayPreference() {
       edited.current = true;
       setValue(valueNext);
       pendingWrite.current = pendingWrite.current
-        .then(() => AsyncStorage.setItem(key, String(valueNext)))
+        .then(() => saveAutoplay(valueNext))
+        .then(() => (valueNext ? undefined : removeAutoplayTracks()))
         .catch(() => {});
     },
   };

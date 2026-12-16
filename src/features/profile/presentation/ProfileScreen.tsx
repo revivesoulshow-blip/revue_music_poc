@@ -251,12 +251,14 @@ function Overview({
               onValueChange={autoplay.set}
               trackColor={{ false: colors.cardBorder, true: colors.primary }}
               thumbColor={colors.text}
+              // iOS pins a switch to the top of its row by default.
+              style={styles.switch}
             />
           }
         />
       </SettingsGroup>
       <Text style={[profileType.caption, styles.autoplayNote]}>
-        Saved on this device. Similar-track playback needs the live catalogue.
+        When your queue ends, keep playing songs from the same artist or genre.
       </Text>
       <SettingsGroup title="SUPPORT">
         <SettingsRow
@@ -324,6 +326,7 @@ function Stat({
 }
 
 const styles = StyleSheet.create({
+  switch: { alignSelf: 'center' },
   screen: { flex: 1, backgroundColor: colors.background },
   scrollContent: { flexGrow: 1 },
   overview: { paddingHorizontal: 24, paddingTop: 8 },
