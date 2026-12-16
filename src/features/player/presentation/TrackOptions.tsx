@@ -18,7 +18,7 @@ type Props = {
   onAppend: () => void;
   onAddToPlaylist?: () => void;
   onArtist: () => void;
-  onAlbum: () => void;
+  onAlbum?: () => void;
   onShare: () => void;
   favorite: boolean;
   onFavorite?: () => void;
@@ -111,7 +111,7 @@ export function TrackOptions({
               accessibilityState={{ disabled: !option.action }}
               disabled={!option.action}
               onPress={option.action}
-              style={styles.option}
+              style={[styles.option, !option.action && styles.unavailable]}
             >
               <Image
                 source={option.icon}
@@ -170,6 +170,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 16,
   },
+  unavailable: { opacity: 0.4 },
   icon: { width: 22, height: 22 },
   outlineTint: { tintColor: colors.primary },
 });

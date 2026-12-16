@@ -23,6 +23,7 @@ import TrackPlayer, {
 import { StatusBanner } from '../../states/presentation/StatusBanner';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { placeholderArtwork } from '../../../catalog/base44Mapping';
+import type { CatalogRoute } from '../../../catalog/catalogTypes';
 import { featuredRelease } from '../../../catalog/previewCatalog';
 import { Toast, useToast } from '../../../components/Toast';
 import { Artwork } from '../../../components/Artwork';
@@ -57,10 +58,13 @@ type Notice =
 
 export function PlayerFlow({
   onClose,
+  onOpen,
   onViewPlaylist,
   designPreview,
 }: {
   onClose: () => void;
+  // Opens a catalogue page in place of the player.
+  onOpen: (route: CatalogRoute) => void;
   onViewPlaylist: (id?: string) => void;
   designPreview?: PlayerDesignPreview;
 }) {
@@ -137,6 +141,24 @@ export function PlayerFlow({
   const deferAction = (feature: string) => {
     navigate('player');
     toast.defer(feature);
+  };
+  const openArtist = () => {
+    if (!isCatalogueTrack(track)) deferAction('Artist links');
+    else
+      onOpen({
+        kind: 'artist',
+        title: track.artist ?? 'Artist',
+        id: track.artistId,
+      });
+  };
+  const openAlbum = () => {
+    if (!isCatalogueTrack(track)) deferAction('Album links');
+    else
+      onOpen({
+        kind: 'album',
+        title: track.album ?? 'Album',
+        id: track.albumId,
+      });
   };
   const shareTrack = () => deferAction('Sharing');
 
@@ -414,8 +436,11 @@ export function PlayerFlow({
                   }
                 : undefined
             }
-            onArtist={() => deferAction('Artist links')}
-            onAlbum={() => deferAction('Album links')}
+            onArtist={openArtist}
+            // Singles have no album to go to.
+            onAlbum={
+              isCatalogueTrack(track) && !track.albumId ? undefined : openAlbum
+            }
             onShare={shareTrack}
             favorite={favorite}
             onFavorite={onFavorite}

@@ -301,17 +301,19 @@ export function BrowseHomeScreen({
       )}
       {playback.status === 'ready' && <LibrarySampleObserver />}
       {tab === 'Profile' && (
-        <ProfileScreen
-          member={member}
-          membership={membership}
-          page={profilePage}
-          top={insets.top + (profilePage === 'overview' ? 0 : 2)}
-          bottom={insets.bottom}
-          onBack={showHome}
-          onNavigate={setProfilePage}
-          onSignOut={onSignOut}
-          onChangePassword={onChangePassword}
-        />
+        <View style={[styles.homePane, detail && styles.hidden]}>
+          <ProfileScreen
+            member={member}
+            membership={membership}
+            page={profilePage}
+            top={insets.top + (profilePage === 'overview' ? 0 : 2)}
+            bottom={insets.bottom}
+            onBack={showHome}
+            onNavigate={setProfilePage}
+            onSignOut={onSignOut}
+            onChangePassword={onChangePassword}
+          />
+        </View>
       )}
       {details.map((route, index) =>
         isDiscoveryRoute(route) ? (
@@ -386,6 +388,12 @@ export function BrowseHomeScreen({
           key={playerMode}
           designPreview={playerMode === 'live' ? undefined : playerMode}
           onClose={() => setPlayerMode(undefined)}
+          onOpen={route => {
+            // Already behind the player: closing it is enough.
+            if (!detail || browseRouteKey(detail) !== browseRouteKey(route))
+              pushDetail(route);
+            setPlayerMode(undefined);
+          }}
           onViewPlaylist={playlistId => {
             setDetails([]);
             setLibraryVisit(previous => ({
