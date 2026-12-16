@@ -12,6 +12,8 @@ import {
 //   auth:      POST /apps/{id}/auth/login, /auth/reset-password-request,
 //              /auth/change-password; GET /apps/{id}/entities/User/me
 //   functions: POST /apps/{id}/functions/{name}
+//   profile:   PUT /apps/{id}/entities/User/me;
+//              POST /apps/{id}/integration-endpoints/Core/UploadFile
 
 type Base44Record = Record<string, unknown>;
 
@@ -94,7 +96,7 @@ async function send(path: string, init: RequestInit = {}) {
 async function authorized(path: string, init: RequestInit = {}) {
   const res = await send(path, {
     ...init,
-    headers: { ...headers(init.body !== undefined), ...init.headers },
+    headers: { ...headers(typeof init.body === 'string'), ...init.headers },
   });
   if (res.status === 401) {
     await expireSession();
@@ -199,6 +201,7 @@ const snapshot = (user: Base44User): MemberSnapshot => ({
   // Only a strict true is Premium (handoff 02, section 1).
   is_premium: user.is_premium === true,
   created_date: typeof user.created_date === 'string' ? user.created_date : undefined,
+  avatar_url: typeof user.avatar_url === 'string' ? user.avatar_url : undefined,
 });
 
 async function remember(user: Base44User) {
@@ -347,4 +350,31 @@ export async function fetchMe(): Promise<Base44User> {
   const user = (await res.json()) as Base44User;
   await remember(user).catch(() => {});
   return user;
+}
+
+// Changes the member's own profile fields. Base44 ignores changes to id,
+// email, full_name and role here (handoff 01, section 7).
+export async function updateMe(data: { avatar_url: string }): Promise<Base44User> {
+  const res = await authorized('/entities/User/me', {
+    method: 'PUT',
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  const user = (await res.json()) as Base44User;
+  await remember(user).catch(() => {});
+  return user;
+}
+
+// Uploads a file from the phone and returns its public link.
+export async function uploadFile(file: { uri: string; type: string; name: string }) {
+  const form = new FormData();
+  // React Native reads the file from its uri.
+  form.append('file', file as unknown as Blob);
+  const path = '/integration-endpoints/Core/UploadFile';
+  // fetch sets the multipart Content-Type itself, with the boundary.
+  const res = await authorized(path, { method: 'POST', body: form });
+  if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
+  const { file_url: url } = (await res.json()) as { file_url?: unknown };
+  if (typeof url !== 'string' || !url) throw new Error('The upload returned no link.');
+  return url;
 }

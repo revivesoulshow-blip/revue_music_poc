@@ -7,6 +7,7 @@ export type AuthMember = {
   premium?: boolean;
   // When the account was created, as the server sent it.
   joined?: string;
+  photoUrl?: string;
 };
 export type SignInResult =
   | { status: 'signed-in'; member: AuthMember }

@@ -23,6 +23,11 @@ export function toMember(user: Base44User): AuthMember {
     premium: user.is_premium === true,
     joined:
       typeof user.created_date === 'string' ? user.created_date : undefined,
+    // Only a secure link is loaded.
+    photoUrl:
+      typeof user.avatar_url === 'string' && /^https:/i.test(user.avatar_url)
+        ? user.avatar_url
+        : undefined,
   };
 }
 
