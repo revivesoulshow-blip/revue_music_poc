@@ -342,3 +342,13 @@ it('never copies an audio link within the queue', async () => {
   expect(copy.resolved).toBeUndefined();
   expect(copy.id).not.toBe(player().queue[0].id);
 });
+
+it('keeps the album and artist of a track through the queue', async () => {
+  await playCatalogue([{ ...track('a'), albumId: 'al-1', artistId: 'ar-1' }]);
+  const [queued] = player().queue;
+  expect(queued).toMatchObject({ albumId: 'al-1', artistId: 'ar-1' });
+  expect(queueCopy(queued)).toMatchObject({
+    albumId: 'al-1',
+    artistId: 'ar-1',
+  });
+});

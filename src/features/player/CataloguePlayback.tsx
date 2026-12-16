@@ -59,6 +59,7 @@ export const albumTracks = (album: AlbumDetail): TrackCover[] =>
     premium: track.premium,
     albumId: album.id,
     albumTitle: album.title,
+    artistId: album.artistId,
   }));
 
 function toPlayable(cover: TrackCover): CatalogueTrack[] {
@@ -74,6 +75,8 @@ function toPlayable(cover: TrackCover): CatalogueTrack[] {
         // The player can only show artwork it can download.
         artwork && /^https?:/i.test(artwork.uri) ? artwork.uri : undefined,
       premium: cover.premium,
+      albumId: cover.albumId,
+      artistId: cover.artistId,
     },
   ];
 }

@@ -24,6 +24,9 @@ export type CatalogueTrack = {
   album?: string;
   artworkUrl?: string;
   premium?: boolean;
+  // For opening the track's album and artist from the player.
+  albumId?: string;
+  artistId?: string;
 };
 
 // Renew a link a minute before the server's ten-minute limit.
@@ -52,6 +55,8 @@ const unresolved = (track: CatalogueTrack): Track => ({
   album: track.album,
   artwork: track.artworkUrl,
   premium: track.premium === true,
+  albumId: track.albumId,
+  artistId: track.artistId,
 });
 
 // Another copy of a queued track. It must not share the original's link.
@@ -65,6 +70,8 @@ export function queueCopy(track: Track): Track {
     album: track.album,
     artworkUrl: track.artwork,
     premium: track.premium,
+    albumId: track.albumId,
+    artistId: track.artistId,
   });
 }
 
