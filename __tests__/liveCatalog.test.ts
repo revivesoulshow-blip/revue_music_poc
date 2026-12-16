@@ -313,6 +313,22 @@ describe('live catalogue', () => {
     );
   });
 
+  it('finds songs by the same artist, then in the same genre', async () => {
+    serve();
+    const extra = [
+      { id: 'tr-3', title: 'Rise', artist_name: 'ASA', genre_id: 'g-gospel' },
+      { id: 'tr-4', title: 'Dance', artist_name: 'YAHRA', genre_id: 'g-jazz' },
+    ];
+    tables.Track.push(...extra);
+    try {
+      const songs = await createLiveCatalog().similar('tr-1');
+      expect(songs.map(song => song.id)).toEqual(['tr-4', 'tr-3']);
+      expect(await createLiveCatalog().similar('gone')).toEqual([]);
+    } finally {
+      tables.Track.splice(-extra.length);
+    }
+  });
+
   it('scopes a genre page and its counts to the genre id', async () => {
     serve();
     const page = await createLiveCatalog().genre({ title: 'Jazz' });

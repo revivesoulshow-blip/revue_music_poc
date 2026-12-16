@@ -112,6 +112,8 @@ export interface CatalogSource {
   rankedTracks(genre?: GenreRef): Promise<TrackCover[]>;
   album(route: CatalogRoute): Promise<AlbumDetail | undefined>;
   artist(route: CatalogRoute): Promise<ArtistDetail | undefined>;
+  // For Autoplay: the artist's other tracks, then others in the same genre.
+  similar(trackId: string): Promise<TrackCover[]>;
   // The tracks that still exist, in the order asked for.
   tracks(ids: string[]): Promise<TrackCover[]>;
   // Any playlist the member may see: a public one or their own.

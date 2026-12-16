@@ -6,6 +6,7 @@ import {
 } from '../data/base44Source';
 import {
   albumWithTracks,
+  artistIdOf,
   genreName,
   mapAlbum,
   mapGenre,
@@ -304,6 +305,28 @@ export function createLiveCatalog(): CatalogSource {
           albums: albums.map(mapAlbum) as AlbumDetail[],
           popular: tracks.map(mapTrack),
         };
+      }),
+
+    similar: trackId =>
+      cached(`similar:${trackId}`, async () => {
+        const record = await getEntity<Record_>('Track', trackId);
+        if (!record) return [];
+        const artistId = artistIdOf(record);
+        const byArtist = [
+          ...(artistId ? [{ artist_id: artistId }] : []),
+          ...(record.artist_name ? [{ artist_name: record.artist_name }] : []),
+        ];
+        const popular = (q: Record_) =>
+          list('Track', { q, sort: '-play_count', limit: 50 });
+        const [sameArtist, sameGenre] = await Promise.all([
+          byArtist.length ? popular({ $or: byArtist }) : [],
+          record.genre_id ? popular({ genre_id: String(record.genre_id) }) : [],
+        ]);
+        const tracks = new Map(
+          [...sameArtist, ...sameGenre].map(item => [String(item.id), item]),
+        );
+        tracks.delete(trackId);
+        return [...tracks.values()].map(mapTrack);
       }),
 
     tracks: tracksByIds,

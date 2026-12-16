@@ -63,6 +63,7 @@ export const previewCatalogSource: CatalogSource = {
     };
   },
   releases: async genre => previewReleases(genre?.title),
+  similar: async () => [],
   rankedTracks: async genre =>
     genre ? discoverySections(genre.title)?.popular ?? [] : rankedTracks,
   album: async ({ title }) => findAlbum(title),
