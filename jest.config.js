@@ -1,7 +1,7 @@
 module.exports = {
   preset: '@react-native/jest-preset',
-  // AsyncStorage ships ES modules; let Babel transform it.
+  // AsyncStorage and the photo picker ship ES modules; let Babel transform them.
   transformIgnorePatterns: [
-    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-native-async-storage)/)',
+    'node_modules/(?!((jest-)?react-native|@react-native(-community)?|@react-native-async-storage|react-native-image-picker)/)',
   ],
 };
