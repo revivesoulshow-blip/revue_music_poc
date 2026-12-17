@@ -28,6 +28,7 @@ import { featuredRelease } from '../../../catalog/previewCatalog';
 import { Toast, useToast } from '../../../components/Toast';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
+import { showAudioOutput } from '../../../player/audioOutput';
 import { isCatalogueTrack, resume } from '../../../player/cataloguePlayback';
 import { usePlayerQueue } from '../usePlayerQueue';
 import {
@@ -161,6 +162,11 @@ export function PlayerFlow({
       });
   };
   const shareTrack = () => deferAction('Sharing');
+  const chooseOutput = () => {
+    showAudioOutput().catch(() =>
+      showError('Could not open the audio output picker.'),
+    );
+  };
 
   const appendTrack = async () => {
     if (!track) return;
@@ -361,7 +367,7 @@ export function PlayerFlow({
                 accessibilityRole="button"
                 accessibilityLabel="Audio output"
                 disabled={!!designPreview}
-                onPress={() => deferAction('Audio output selection')}
+                onPress={chooseOutput}
                 style={styles.output}
               >
                 <Image
