@@ -156,7 +156,7 @@ it('records one stream per full play, not on resume or seek', async () => {
   ]);
 });
 
-it('adds each play to the history once, previews included', async () => {
+it('adds each full play to the history once, and never a preview', async () => {
   const played: string[] = [];
   const stop = onPlayRecorded(play => played.push(play.track.id));
   await signIn(false, 'listener@example.com');
@@ -168,7 +168,7 @@ it('adds each play to the history once, previews included', async () => {
   await skip('next');
   await onPlaying(1, 30);
   await onPlaying(0.5, 30);
-  expect(played).toEqual([id('a'), id('p')]);
+  expect(played).toEqual([id('a')]);
   expect(named('recordArtistStream')).toHaveLength(1);
   stop();
 });

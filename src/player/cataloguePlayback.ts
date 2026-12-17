@@ -476,8 +476,9 @@ export async function onPlaying(position: number, duration: number) {
     // around a running player: this play was already recorded.
     const alreadyRunning = recordedId === undefined && position > 10;
     recordedId = id;
-    if (!alreadyRunning) {
-      if (!track.isPreview) recordStream(String(track.catalogueId));
+    // RSM keeps previews out of both artist credit and listening history.
+    if (!alreadyRunning && !track.isPreview) {
+      recordStream(String(track.catalogueId));
       recordPlay({
         id: String(track.catalogueId),
         title: track.title ?? '',
