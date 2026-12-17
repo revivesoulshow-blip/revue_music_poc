@@ -7,6 +7,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import type { CatalogRoute } from '../../../catalog/catalogTypes';
+import { ToggleImage } from '../../../components/ToggleImage';
 import { colors, radius } from '../../../theme';
 
 export const detailType = StyleSheet.create({
@@ -67,6 +68,7 @@ export const detailType = StyleSheet.create({
 export function DetailIcon({
   name,
   image,
+  selectedImage,
   size,
   onPress,
   circle,
@@ -74,6 +76,8 @@ export function DetailIcon({
 }: {
   name: string;
   image: ImageSourcePropType;
+  // Shown instead while selected.
+  selectedImage?: ImageSourcePropType;
   size: number;
   onPress?: () => void;
   circle?: boolean;
@@ -88,11 +92,20 @@ export function DetailIcon({
       onPress={onPress}
       style={[styles.iconButton, circle && styles.circle]}
     >
-      <Image
-        source={image}
-        style={{ width: size, height: size }}
-        accessible={false}
-      />
+      {selectedImage ? (
+        <ToggleImage
+          active={!!selected}
+          on={selectedImage}
+          off={image}
+          style={{ width: size, height: size }}
+        />
+      ) : (
+        <Image
+          source={image}
+          style={{ width: size, height: size }}
+          accessible={false}
+        />
+      )}
     </Pressable>
   );
 }
@@ -156,9 +169,6 @@ export function DetailActions({
   onPlay: () => void;
   onShuffle: () => void;
 }) {
-  const heart = favorite
-    ? require('../assets/heart-solid.png')
-    : require('../assets/heart-outline.png');
   return (
     <View style={styles.actions}>
       {kind !== 'artist' ? (
@@ -166,7 +176,8 @@ export function DetailActions({
           {onFavorite && (
             <DetailIcon
               name={favorite ? 'Remove album from Favorites' : 'Favorite album'}
-              image={heart}
+              image={require('../assets/heart-outline.png')}
+              selectedImage={require('../assets/heart-solid.png')}
               size={24}
               selected={favorite}
               onPress={onFavorite}
@@ -200,10 +211,11 @@ export function DetailActions({
               onPress={onFavorite}
               style={styles.favorite}
             >
-              <Image
-                source={favorite ? heart : require('../assets/favorite.png')}
+              <ToggleImage
+                active={!!favorite}
+                on={require('../assets/heart-solid.png')}
+                off={require('../assets/favorite.png')}
                 style={styles.favoriteIcon}
-                accessible={false}
               />
               <Text
                 style={[
