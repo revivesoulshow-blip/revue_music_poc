@@ -16,6 +16,7 @@ import { resume } from '../../../player/cataloguePlayback';
 import { useTrackSong } from '../../library/useTrackSong';
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
+import { ToggleImage } from '../../../components/ToggleImage';
 import { colors, radius } from '../../../theme';
 import { Shade } from '../../../components/CoverBackdrop';
 import { type } from './homeStyles';
@@ -192,14 +193,12 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
           disabled={!song}
           onPress={toggle}
         >
-          <Image
-            source={
-              favorite
-                ? require('../../library/assets/favorite-row.png')
-                : require('../assets/heart.png')
-            }
-            style={favorite ? styles.favoriteIcon : styles.heart}
-            accessible={false}
+          <ToggleImage
+            active={favorite}
+            on={require('../../library/assets/favorite-row.png')}
+            off={require('../assets/heart.png')}
+            style={styles.heart}
+            onStyle={styles.favoriteIcon}
           />
         </Pressable>
         <Pressable
@@ -209,14 +208,11 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
           accessibilityLabel={playRequested ? 'Pause' : 'Play'}
           style={styles.play}
         >
-          <Image
-            source={
-              playRequested
-                ? require('../assets/pause.png')
-                : require('../assets/play-small.png')
-            }
+          <ToggleImage
+            active={!!playRequested}
+            on={require('../assets/pause.png')}
+            off={require('../assets/play-small.png')}
             style={styles.playIcon}
-            accessible={false}
           />
         </Pressable>
       </View>

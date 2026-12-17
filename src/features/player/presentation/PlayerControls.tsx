@@ -14,6 +14,7 @@ import TrackPlayer, {
   useProgress,
 } from 'react-native-track-player';
 import { GradientFill } from '../../../components/GradientFill';
+import { ToggleImage } from '../../../components/ToggleImage';
 import { formatTime } from '../../../components/ProgressBar';
 import { resume } from '../../../player/cataloguePlayback';
 import { skip } from '../../../player/controls';
@@ -22,6 +23,7 @@ import { colors, radius } from '../../../theme';
 export function IconButton({
   label,
   artwork,
+  selectedArtwork = artwork,
   width,
   height = width,
   onPress,
@@ -30,6 +32,8 @@ export function IconButton({
 }: {
   label: string;
   artwork: ImageSourcePropType;
+  // Shown instead while selected.
+  selectedArtwork?: ImageSourcePropType;
   width: number;
   height?: number;
   onPress?: () => void;
@@ -45,11 +49,20 @@ export function IconButton({
       onPress={onPress}
       style={styles.iconButton}
     >
-      <Image
-        source={artwork}
-        style={{ width, height, tintColor: tint }}
-        accessible={false}
-      />
+      {selectedArtwork === artwork ? (
+        <Image
+          source={artwork}
+          style={{ width, height, tintColor: tint }}
+          accessible={false}
+        />
+      ) : (
+        <ToggleImage
+          active={!!selected}
+          on={selectedArtwork}
+          off={artwork}
+          style={{ width, height, tintColor: tint }}
+        />
+      )}
     </Pressable>
   );
 }
@@ -77,12 +90,7 @@ export function Transport({
   const requested = previewState
     ? previewState === 'playing'
     : playing || bufferingDuringPlay;
-  const playIcon = requested
-    ? compact
-      ? require('../assets/queue-pause.png')
-      : require('../assets/pause.png')
-    : require('../assets/play.png');
-  const playIconSize = requested && compact ? 24 : 32;
+  const pauseSize = compact ? 24 : 32;
   const run = (action: () => Promise<unknown>) => () => {
     action().catch(() => onError('Playback could not be changed.'));
   };
@@ -124,10 +132,16 @@ export function Transport({
         }
         style={[styles.play, compact && styles.compactPlay]}
       >
-        <Image
-          source={playIcon}
-          style={{ width: playIconSize, height: playIconSize }}
-          accessible={false}
+        <ToggleImage
+          active={!!requested}
+          on={
+            compact
+              ? require('../assets/queue-pause.png')
+              : require('../assets/pause.png')
+          }
+          off={require('../assets/play.png')}
+          style={styles.playIcon}
+          onStyle={{ width: pauseSize, height: pauseSize }}
         />
       </Pressable>
       <IconButton
@@ -321,6 +335,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 10 },
     shadowRadius: 18,
   },
+  playIcon: { width: 32, height: 32 },
   compactPlay: { width: 56, height: 56, shadowOpacity: 0 },
   repeatOne: {
     color: colors.primary,

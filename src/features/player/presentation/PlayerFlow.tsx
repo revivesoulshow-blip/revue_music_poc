@@ -295,11 +295,8 @@ export function PlayerFlow({
                       ? 'Remove from Favorites'
                       : 'Add to Favorites'
                   }
-                  artwork={
-                    favorite || designPreview
-                      ? require('../../catalogDetails/assets/heart-solid.png')
-                      : require('../assets/heart.png')
-                  }
+                  artwork={require('../assets/heart.png')}
+                  selectedArtwork={require('../../catalogDetails/assets/heart-solid.png')}
                   width={24}
                   selected={favorite || !!designPreview}
                   onPress={designPreview ? undefined : onFavorite}
