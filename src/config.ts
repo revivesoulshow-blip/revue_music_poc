@@ -5,3 +5,8 @@ export const BASE44 = {
   appId: '692e5e60ebdafb5f0817773f',
   apiBase: 'https://base44.app/api/apps',
 };
+
+// Off until RSM approves the wording (decision D3) and provides a copy of the
+// backend where deletion can be tested (R2). While it is off, the app cannot
+// send the request at all: it cancels billing and can't be undone.
+export const FEATURES = { accountDeletion: false };
