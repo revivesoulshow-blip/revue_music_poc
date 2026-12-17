@@ -55,6 +55,7 @@ type Props = {
   membership: MembershipState;
   playerPreview?: { mode: PlayerDesignPreview };
   onSignOut: () => Promise<void>;
+  onDeleteAccount?: () => Promise<void>;
   onRefreshMember?: () => Promise<void>;
   onChangePhoto?: (photo: PhotoFile) => Promise<void>;
   onChangePassword?: (current: string, next: string) => Promise<void>;
@@ -65,6 +66,7 @@ export function BrowseHomeScreen({
   membership,
   playerPreview,
   onSignOut,
+  onDeleteAccount,
   onRefreshMember,
   onChangePhoto,
   onChangePassword,
@@ -318,6 +320,7 @@ export function BrowseHomeScreen({
             onBack={showHome}
             onNavigate={setProfilePage}
             onSignOut={onSignOut}
+            onDeleteAccount={onDeleteAccount}
             onRefreshMember={onRefreshMember}
             onChangePhoto={onChangePhoto}
             onChangePassword={onChangePassword}

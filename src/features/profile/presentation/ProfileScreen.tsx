@@ -29,6 +29,7 @@ import {
 } from '../profileModel';
 import { useAutoplayPreference } from '../useAutoplayPreference';
 import { MembershipPage, PasswordPage, PersonalDetails } from './AccountPages';
+import { DeleteAccountSheet } from './DeleteAccountSheet';
 import {
   MembershipMark,
   ProfileAvatar,
@@ -46,6 +47,8 @@ type Props = {
   onNavigate: (page: ProfilePage) => void;
   onBack: () => void;
   onSignOut: () => Promise<void>;
+  // Absent while account deletion is switched off.
+  onDeleteAccount?: () => Promise<void>;
   // Re-reads the member from the server. Absent in the design previews.
   onRefreshMember?: () => Promise<void>;
   onChangePhoto?: (photo: PhotoFile) => Promise<void>;
@@ -61,12 +64,14 @@ export function ProfileScreen({
   onNavigate,
   onBack,
   onSignOut,
+  onDeleteAccount,
   onRefreshMember,
   onChangePhoto,
   onChangePassword,
 }: Props) {
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [billing, setBilling] = useState<BillingNotice>();
   const latestRefresh = useRef(0);
@@ -162,6 +167,11 @@ export function ProfileScreen({
             membership={membership}
             onNavigate={onNavigate}
             onSignOut={signingOut ? undefined : confirmSignOut}
+            onDelete={
+              onDeleteAccount
+                ? () => setDeleting(true)
+                : () => toast.defer('Account deletion')
+            }
           />
         )}
         {page === 'membership' && (
@@ -188,6 +198,14 @@ export function ProfileScreen({
           />
         )}
       </ScrollView>
+      {deleting && onDeleteAccount && (
+        <DeleteAccountSheet
+          bottom={bottom}
+          premium={membership === 'premium'}
+          onDelete={onDeleteAccount}
+          onClose={() => setDeleting(false)}
+        />
+      )}
     </View>
   );
 }
@@ -197,11 +215,13 @@ function Overview({
   membership,
   onNavigate,
   onSignOut,
+  onDelete,
 }: {
   member: AuthMember;
   membership: MembershipState;
   onNavigate: Props['onNavigate'];
   onSignOut?: () => void;
+  onDelete: () => void;
 }) {
   const { data } = useLibrary();
   const autoplay = useAutoplayPreference();
@@ -361,7 +381,7 @@ function Overview({
         <SettingsRow
           label="Delete account"
           icon={require('../assets/delete.png')}
-          onPress={() => toast.defer('Account deletion')}
+          onPress={onDelete}
           dangerous
           last
         />

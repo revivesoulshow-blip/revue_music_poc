@@ -24,6 +24,8 @@ import {
   onSessionExpired,
   signOutBase44,
 } from './src/data/base44Source';
+import { deleteAccount, forgetMemberOnPhone } from './src/data/accountDeletion';
+import { FEATURES } from './src/config';
 import { saveMemberPhoto, type PhotoFile } from './src/data/memberPhoto';
 import { resetPlaybackSession } from './src/player/setup';
 import {
@@ -160,6 +162,14 @@ function App() {
     setEntry({ screen: 'auth' });
   }
 
+  // Only a confirmed deletion signs the member out.
+  async function removeAccount() {
+    await deleteAccount();
+    await Promise.allSettled([signOutBase44(), resetPlaybackSession()]);
+    await forgetMemberOnPhone().catch(() => {});
+    setEntry({ screen: 'auth', notice: 'Your account has been deleted.' });
+  }
+
   return (
     <SafeAreaProvider style={styles.screen}>
       <StatusBar barStyle="light-content" />
@@ -186,6 +196,11 @@ function App() {
                   }
                   playerPreview={entry.playerPreview}
                   onSignOut={signOut}
+                  onDeleteAccount={
+                    signedIn && FEATURES.accountDeletion
+                      ? removeAccount
+                      : undefined
+                  }
                   onRefreshMember={signedIn ? refreshMember : undefined}
                   onChangePhoto={signedIn ? changePhoto : undefined}
                   onChangePassword={
