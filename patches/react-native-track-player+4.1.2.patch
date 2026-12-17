@@ -444,10 +444,30 @@ index b2409a0..013348b 100644
      }
  }
 diff --git a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-index afa6b0f..c417e7b 100644
+index afa6b0f..fb4b380 100644
 --- a/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
 +++ b/node_modules/react-native-track-player/android/src/main/java/com/doublesymmetry/trackplayer/service/MusicService.kt
-@@ -741,7 +741,7 @@ class MusicService : HeadlessJsTaskService() {
+@@ -94,6 +94,8 @@ class MusicService : HeadlessJsTaskService() {
+     private var compactCapabilities: List<Capability> = emptyList()
+ 
+     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
++        // Already running: this start only marks the service as started again.
++        if (intent?.action == ACTION_KEEP_STARTED) return START_STICKY
+         startTask(getTaskConfig(intent))
+         startAndStopEmptyNotificationToAvoidANR()
+         return START_STICKY
+@@ -518,6 +520,10 @@ class MusicService : HeadlessJsTaskService() {
+                     startForeground(notificationId!!, notification)
+                 }
+                 Timber.d("notification has been foregrounded")
++                // Android stops a paused service once the app is idle in the background.
++                // The binding keeps it alive, but onTaskRemoved only reaches started
++                // services, so music resumed later would outlive a swiped-away app.
++                startService(Intent(this@MusicService, MusicService::class.java).setAction(ACTION_KEEP_STARTED))
+             } catch (error: Exception) {
+                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                     error is ForegroundServiceStartNotAllowedException
+@@ -741,7 +747,7 @@ class MusicService : HeadlessJsTaskService() {
  
      @MainThread
      private fun emit(event: String, data: Bundle? = null) {
@@ -456,7 +476,7 @@ index afa6b0f..c417e7b 100644
              ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
              ?.emit(event, data?.let { Arguments.fromBundle(it) })
      }
-@@ -751,7 +751,7 @@ class MusicService : HeadlessJsTaskService() {
+@@ -751,7 +757,7 @@ class MusicService : HeadlessJsTaskService() {
          val payload = Arguments.createArray()
          data.forEach { payload.pushMap(Arguments.fromBundle(it)) }
  
@@ -465,3 +485,11 @@ index afa6b0f..c417e7b 100644
              ?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)
              ?.emit(event, payload)
      }
+@@ -839,6 +845,7 @@ class MusicService : HeadlessJsTaskService() {
+         const val ANDROID_OPTIONS_KEY = "android"
+ 
+         const val STOPPING_APP_PAUSES_PLAYBACK_KEY = "stoppingAppPausesPlayback"
++        private const val ACTION_KEEP_STARTED = "com.doublesymmetry.trackplayer.KEEP_STARTED"
+         const val APP_KILLED_PLAYBACK_BEHAVIOR_KEY = "appKilledPlaybackBehavior"
+         const val STOP_FOREGROUND_GRACE_PERIOD_KEY = "stopForegroundGracePeriod"
+         const val PAUSE_ON_INTERRUPTION_KEY = "alwaysPauseOnInterruption"
