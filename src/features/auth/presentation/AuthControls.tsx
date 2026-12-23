@@ -42,7 +42,7 @@ export function AuthButton({ label, onPress, busy, disabled }: ButtonProps) {
 }
 
 type FieldProps = {
-  kind: 'email' | 'password';
+  kind: 'email' | 'password' | 'code';
   value: string;
   onChangeText: (value: string) => void;
   onSubmit: () => void;
@@ -65,7 +65,12 @@ export function AuthField({
   const [focused, setFocused] = useState(false);
   const [visible, setVisible] = useState(false);
   const isPassword = kind === 'password';
-  const label = isPassword ? 'Password' : 'Email';
+  const isCode = kind === 'code';
+  const label = isPassword
+    ? 'Password'
+    : isCode
+    ? 'Verification code'
+    : 'Email';
   const mail = focused
     ? require('../assets/mail-focus.png')
     : require('../assets/mail.png');
@@ -83,33 +88,46 @@ export function AuthField({
           error && styles.invalid,
         ]}
       >
-        <Image
-          source={isPassword ? lock : mail}
-          style={styles.icon}
-          accessible={false}
-        />
+        {!isCode && (
+          <Image
+            source={isPassword ? lock : mail}
+            style={styles.icon}
+            accessible={false}
+          />
+        )}
         <TextInput
           ref={inputRef}
           accessibilityLabel={label}
           accessibilityHint={error}
-          style={[type.body, styles.input]}
+          style={[type.body, styles.input, isCode && styles.code]}
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           secureTextEntry={isPassword && !visible}
-          autoComplete={isPassword ? 'current-password' : 'email'}
+          autoComplete={
+            isPassword ? 'current-password' : isCode ? 'one-time-code' : 'email'
+          }
+          autoFocus={isCode}
           autoCapitalize="none"
           autoCorrect={false}
           spellCheck={false}
           keyboardAppearance="dark"
-          keyboardType={isPassword ? 'default' : 'email-address'}
+          keyboardType={
+            isPassword ? 'default' : isCode ? 'number-pad' : 'email-address'
+          }
           returnKeyType={next ? 'next' : 'go'}
           submitBehavior={next ? 'submit' : 'blurAndSubmit'}
           editable={!busy}
           selectionColor={colors.primary}
-          placeholder={isPassword ? 'Enter your password' : 'you@example.com'}
+          placeholder={
+            isPassword
+              ? 'Enter your password'
+              : isCode
+              ? undefined
+              : 'you@example.com'
+          }
           placeholderTextColor={authColors.footer}
         />
         {isPassword && (
@@ -183,6 +201,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: 0,
     color: colors.text,
+  },
+  code: {
+    fontFamily: 'Inter-SemiBold',
+    fontSize: 22,
+    lineHeight: 28,
+    letterSpacing: 8,
+    textAlign: 'center',
   },
   icon: { width: 20, height: 20 },
   eyeButton: {

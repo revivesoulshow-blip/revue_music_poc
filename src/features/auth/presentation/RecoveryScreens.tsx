@@ -68,6 +68,91 @@ export function ResetScreen({
   );
 }
 
+type VerifyProps = {
+  email: string;
+  code: string;
+  setCode: (value: string) => void;
+  onSubmit: () => void;
+  onResend: () => void;
+  onBack: () => void;
+  codeError?: string;
+  // On the page, because the keyboard covers the usual message at the bottom.
+  codeSent?: boolean;
+  requestError?: string;
+  busy?: boolean;
+  resending?: boolean;
+};
+
+export function VerifyEmailScreen({
+  email,
+  code,
+  setCode,
+  onSubmit,
+  onResend,
+  onBack,
+  codeError,
+  codeSent,
+  requestError,
+  busy,
+  resending,
+}: VerifyProps) {
+  const waiting = busy || resending;
+  return (
+    <AuthLayout onBack={onBack} footerPadding={0} busy={busy}>
+      <Text accessibilityRole="header" style={type.title}>
+        Verify your email
+      </Text>
+      <Text style={[type.body, styles.intro]}>
+        Enter the six-digit code from the latest email we sent to {email}. Each
+        code works for 10 minutes.
+      </Text>
+      <AuthField
+        kind="code"
+        value={code}
+        onChangeText={setCode}
+        onSubmit={onSubmit}
+        error={codeError}
+        busy={busy}
+      />
+      <View style={styles.send}>
+        <AuthButton
+          label="Verify and sign in"
+          onPress={onSubmit}
+          busy={busy}
+          disabled={resending}
+        />
+      </View>
+      {requestError && (
+        <View style={styles.message}>
+          <AuthError>{requestError}</AuthError>
+        </View>
+      )}
+      <View style={[styles.inline, styles.resendCode]}>
+        <Text style={[type.callout, styles.resendPrompt]}>Didn’t get it?</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{ disabled: waiting, busy: resending }}
+          disabled={waiting}
+          onPress={onResend}
+          hitSlop={10}
+        >
+          <Text style={[type.callout, styles.link, styles.medium]}>
+            {resending ? 'Sending…' : 'Send a new code'}
+          </Text>
+        </Pressable>
+      </View>
+      {codeSent && !resending && (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[type.caption, styles.codeSent]}
+        >
+          A new code is on its way.
+        </Text>
+      )}
+    </AuthLayout>
+  );
+}
+
 type SentProps = {
   email: string;
   onBack: () => void;
@@ -152,6 +237,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     columnGap: 4,
   },
+  resendCode: { marginTop: 24 },
+  codeSent: { marginTop: 10, textAlign: 'center' },
   link: { color: colors.primary },
   medium: { fontFamily: 'Inter-Medium' },
   inbox: { alignItems: 'center', marginTop: 121 },

@@ -5,8 +5,10 @@ import {
   UnverifiedBase44Email,
   fetchMe,
   requestBase44PasswordReset,
+  resendBase44Code,
   restoreBase44Session,
   signInBase44,
+  verifyBase44Email,
   type Base44User,
 } from '../../data/base44Source';
 import { refreshMembership } from '../../data/membership';
@@ -30,6 +32,11 @@ export function toMember(user: Base44User): AuthMember {
         : undefined,
   };
 }
+
+const requestError = (error: unknown, fallback: string) => ({
+  status: 'request-error' as const,
+  message: error instanceof Base44RequestError ? error.message : fallback,
+});
 
 // Home normally opens with the membership already known. A slow answer does
 // not hold the member up: the app shows it when it arrives.
@@ -83,13 +90,34 @@ export const base44AuthGateway: AuthGateway & {
       await requestBase44PasswordReset(email);
       return { status: 'sent' };
     } catch (error) {
-      return {
-        status: 'request-error',
-        message:
-          error instanceof Base44RequestError
-            ? error.message
-            : 'Could not send the reset email. Try again in a moment.',
-      };
+      return requestError(
+        error,
+        'Could not send the reset email. Try again in a moment.',
+      );
+    }
+  },
+
+  async verifyEmail(email, code) {
+    try {
+      const accepted = await verifyBase44Email(email, code);
+      return { status: accepted ? 'verified' : 'invalid-code' };
+    } catch (error) {
+      return requestError(
+        error,
+        'Could not check the code. Try again in a moment.',
+      );
+    }
+  },
+
+  async resendCode(email) {
+    try {
+      await resendBase44Code(email);
+      return { status: 'sent' };
+    } catch (error) {
+      return requestError(
+        error,
+        'Could not send the code. Try again in a moment.',
+      );
     }
   },
 };

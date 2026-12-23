@@ -10,7 +10,8 @@ import {
 // the official @base44/sdk (checked against 0.8.65) without the SDK's browser,
 // socket and analytics code, which React Native does not need:
 //   auth:      POST /apps/{id}/auth/login, /auth/reset-password-request,
-//              /auth/change-password; GET /apps/{id}/entities/User/me
+//              /auth/change-password, /auth/verify-otp, /auth/resend-otp;
+//              GET /apps/{id}/entities/User/me
 //   functions: POST /apps/{id}/functions/{name}
 //   profile:   PUT /apps/{id}/entities/User/me;
 //              POST /apps/{id}/integration-endpoints/Core/UploadFile
@@ -97,8 +98,14 @@ export class ReadOnlyBuildError extends Error {
 }
 
 // Everything the app sends goes through send(), so this covers every feature,
-// including ones added later: only reads and these two calls get out.
-const READ_ONLY_POSTS = ['/auth/login', '/functions/getSubscriptionStatus'];
+// including ones added later: only reads and these calls get out. RSM allows
+// sign-in and email verification on production.
+const READ_ONLY_POSTS = [
+  '/auth/login',
+  '/auth/verify-otp',
+  '/auth/resend-otp',
+  '/functions/getSubscriptionStatus',
+];
 
 function blockedByReadOnly(path: string, init: RequestInit) {
   const method = (init.method ?? 'GET').toUpperCase();
@@ -349,6 +356,46 @@ export async function requestBase44PasswordReset(email: string) {
     throw new Base44RequestError('Too many requests. Wait a moment and try again.');
   }
   throw new Base44RequestError('Could not send the reset email. Try again in a moment.');
+}
+
+// --- Email verification (decision D2) ----------------------------------------
+
+async function sendVerification(path: string, body: object) {
+  let res: Response;
+  try {
+    res = await send(path, {
+      method: 'POST',
+      headers: headers(true),
+      body: JSON.stringify(body),
+    });
+  } catch {
+    throw new Base44RequestError('Could not connect. Check your connection and try again.');
+  }
+  if (res.status === 429) {
+    throw new Base44RequestError('Too many attempts. Wait a moment and try again.');
+  }
+  return res;
+}
+
+// Returns whether the code was accepted. A wrong, expired or used-up code all
+// get the same answer, and the app does not try to tell them apart. The token
+// in the answer is not used: RSM's supported path is to sign in afterwards.
+export async function verifyBase44Email(email: string, code: string) {
+  const res = await sendVerification('/auth/verify-otp', { email, otp_code: code });
+  if (res.ok) return true;
+  if (res.status >= 500) {
+    throw new Base44RequestError('Could not check the code. Try again in a moment.');
+  }
+  return false;
+}
+
+// Sends a new code, which also resets the five attempts. The answer is the
+// same whether or not an account is waiting for one.
+export async function resendBase44Code(email: string) {
+  const res = await sendVerification('/auth/resend-otp', { email });
+  if (!res.ok) {
+    throw new Base44RequestError('Could not send the code. Try again in a moment.');
+  }
 }
 
 export async function changeBase44Password(userId: string, currentPassword: string, newPassword: string) {

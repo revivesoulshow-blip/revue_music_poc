@@ -17,10 +17,17 @@ export type ResetResult =
   | { status: 'sent' }
   | { status: 'request-error'; message: string };
 
+export type VerifyResult =
+  | { status: 'verified' }
+  | { status: 'invalid-code' }
+  | { status: 'request-error'; message: string };
+
 export interface AuthGateway {
   restoreSession(): Promise<AuthMember | null>;
   signIn(email: string, password: string): Promise<SignInResult>;
   requestPasswordReset(email: string): Promise<ResetResult>;
+  verifyEmail(email: string, code: string): Promise<VerifyResult>;
+  resendCode(email: string): Promise<ResetResult>;
 }
 
 export function isValidEmail(email: string): boolean {
