@@ -8,7 +8,7 @@ import {
   getSignedAudio,
   recordStream,
 } from '../data/signedAudio';
-import { currentMemberIsPremium } from '../data/base44Source';
+import { crownEndsAt, currentAccess } from '../data/membership';
 import { recordPlay } from '../data/memberLibrary';
 import { findSimilar, isAutoplayOn } from './autoplay';
 import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
@@ -78,8 +78,17 @@ export function queueCopy(track: Track): Track {
   });
 }
 
+// A full Premium track that the member's Crown no longer covers.
+const crownLapsed = (track: Track) =>
+  track.premium === true &&
+  track.resolved === true &&
+  !track.isPreview &&
+  (currentAccess() === 'free' ||
+    (typeof track.crownUntil === 'number' && Date.now() >= track.crownUntil));
+
 const isStale = (track: Track) =>
   !track.resolved ||
+  crownLapsed(track) ||
   (typeof track.signedAt === 'number' &&
     Date.now() - track.signedAt > LINK_LIFE_MS);
 
@@ -108,9 +117,10 @@ const refusals = new Map<string, { at: number; error: AudioRefused }>();
 
 async function resolve(track: Track): Promise<Track> {
   const id = String(track.catalogueId);
-  const key = `${id}/${currentMemberIsPremium()}`;
+  const key = `${id}/${currentAccess()}`;
   const refused = refusals.get(key);
   if (refused && Date.now() - refused.at < REFUSAL_MS) throw refused.error;
+  const crownUntil = crownEndsAt();
   try {
     const audio = await getSignedAudio(id, track.premium === true);
     return {
@@ -120,6 +130,7 @@ async function resolve(track: Track): Promise<Track> {
       signedAt: audio.signedAt,
       isPreview: audio.isPreview,
       previewSeconds: audio.previewSeconds,
+      crownUntil,
     };
   } catch (error) {
     if (error instanceof AudioRefused)
@@ -166,10 +177,10 @@ async function extendQueue(): Promise<boolean> {
   )
     return false;
   const queued = new Set(queue.map(track => track.catalogueId));
-  const premium = currentMemberIsPremium();
+  const crown = currentAccess() === 'crown';
   const more = similar
-    // Standard members only get songs they can hear in full.
-    .filter(track => !queued.has(track.id) && (premium || !track.premium))
+    // Only songs the member is known to hear in full.
+    .filter(track => !queued.has(track.id) && (crown || !track.premium))
     .slice(0, AUTOPLAY_BATCH);
   if (!more.length) return false;
   await TrackPlayer.add(
@@ -363,11 +374,18 @@ export async function resume() {
     await reloadActive(true);
     return;
   }
-  if (isStale(track) && !(await fullyBuffered())) {
+  const lapsed = crownLapsed(track);
+  if (lapsed || (isStale(track) && !(await fullyBuffered()))) {
     try {
       await reloadActive(true);
       return;
-    } catch {
+    } catch (error) {
+      // The server no longer lets the member play it.
+      if (error instanceof AudioRefused) {
+        await leaveActive(track, error);
+        return;
+      }
+      if (lapsed) throw error;
       // Keep going on what is already buffered (handoff 08, section 3).
     }
   }
@@ -449,7 +467,8 @@ export function watchStall(state: State) {
   }, STALL_MS);
 }
 
-// A preview may not repeat on its own (handoff 04, section 6).
+// A preview may not repeat on its own (handoff 04, section 6), nor may a full
+// track after the member's Crown has ended: repeating asks the server nothing.
 export async function limitPreviewRepeat() {
   const [track, repeat, queue] = await Promise.all([
     TrackPlayer.getActiveTrack(),
@@ -457,7 +476,8 @@ export async function limitPreviewRepeat() {
     TrackPlayer.getQueue(),
   ]);
   if (
-    track?.isPreview &&
+    track &&
+    (track.isPreview || crownLapsed(track)) &&
     (repeat === RepeatMode.Track ||
       (repeat === RepeatMode.Queue && queue.length === 1))
   )
@@ -470,6 +490,7 @@ export async function onPlaying(position: number, duration: number) {
   if (!isCatalogueTrack(track) || !track.resolved) return;
   const id = String(track.id);
   lastPosition = { id, at: position };
+  if (crownLapsed(track)) await limitPreviewRepeat();
 
   if (recordedId !== id) {
     // With no history and a track well under way, the app's code restarted

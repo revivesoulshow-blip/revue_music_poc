@@ -3,7 +3,7 @@ import * as Keychain from 'react-native-keychain';
 
 // The member's Base44 access token lives in the iOS Keychain / Android
 // Keystore, never in AsyncStorage. A small profile snapshot is stored with it
-// so the app can open offline with the right name and membership.
+// so the app can open offline with the right name. Membership is never saved.
 const SERVICE = 'com.revivesoulmusic.base44-session';
 const ACCOUNT = 'base44';
 // Builds 1–6 kept the token here in plain AsyncStorage.
@@ -13,7 +13,6 @@ export type MemberSnapshot = {
   id: string;
   email?: string;
   full_name?: string;
-  is_premium?: boolean;
   created_date?: string;
   avatar_url?: string;
 };

@@ -9,6 +9,7 @@ import {
   signInBase44,
   type Base44User,
 } from '../../data/base44Source';
+import { refreshMembership } from '../../data/membership';
 import type { AuthGateway, AuthMember } from './authGateway';
 
 export function toMember(user: Base44User): AuthMember {
@@ -20,7 +21,6 @@ export function toMember(user: Base44User): AuthMember {
     firstName,
     fullName,
     email: user.email,
-    premium: user.is_premium === true,
     joined:
       typeof user.created_date === 'string' ? user.created_date : undefined,
     // Only a secure link is loaded.
@@ -31,23 +31,41 @@ export function toMember(user: Base44User): AuthMember {
   };
 }
 
+// Home normally opens with the membership already known. A slow answer does
+// not hold the member up: the app shows it when it arrives.
+const MEMBERSHIP_WAIT_MS = 1_500;
+async function waitForMembership() {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    refreshMembership().catch(() => {}),
+    new Promise<void>(done => {
+      timer = setTimeout(done, MEMBERSHIP_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(timer);
+}
+
 export const base44AuthGateway: AuthGateway & {
   refreshMember(): Promise<AuthMember>;
 } = {
   async restoreSession() {
     const session = await restoreBase44Session();
-    return session ? toMember(session.user) : null;
+    if (!session) return null;
+    if (!session.offline) await waitForMembership();
+    return toMember(session.user);
   },
 
-  // Re-reads the member, for example when the app returns to the foreground,
-  // so a membership change shows without signing in again.
+  // Re-reads the member and the membership, for example when the app returns
+  // to the foreground, so a change shows without signing in again.
   async refreshMember() {
+    refreshMembership().catch(() => {});
     return toMember(await fetchMe());
   },
 
   async signIn(email, password) {
     try {
       const user = await signInBase44(email, password);
+      await waitForMembership();
       return { status: 'signed-in', member: toMember(user) };
     } catch (error) {
       if (error instanceof InvalidBase44Credentials)

@@ -7,6 +7,7 @@ import {
   signInBase44,
   signOutBase44,
 } from '../src/data/base44Source';
+import { currentAccess } from '../src/data/membership';
 import { base44AuthGateway } from '../src/features/auth/base44AuthGateway';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -21,6 +22,12 @@ const member = {
   email: 'listener@example.com',
   full_name: 'Grace Mitchell',
   is_premium: true,
+};
+// The membership is never saved with the profile.
+const savedMember = {
+  id: member.id,
+  email: member.email,
+  full_name: member.full_name,
 };
 
 describe('Base44 session', () => {
@@ -53,7 +60,7 @@ describe('Base44 session', () => {
 
     expect(await storedSession()).toEqual({
       token: 'test-session',
-      member,
+      member: savedMember,
     });
     expect(await AsyncStorage.getAllKeys()).toEqual([]);
 
@@ -84,7 +91,7 @@ describe('Base44 session', () => {
 
     fetchMock.mockRejectedValueOnce(new TypeError('Network request failed'));
     expect(await restoreBase44Session()).toEqual({
-      user: member,
+      user: savedMember,
       offline: true,
     });
     expect((await storedSession())?.token).toBe('test-session');
@@ -118,12 +125,13 @@ describe('Base44 session', () => {
     expect(await storedSession()).toBeNull();
   });
 
-  it('treats only a strict true as Premium', async () => {
-    fetchMock.mockResolvedValueOnce(
-      json(200, {
-        access_token: 'test-session',
-        user: { ...member, is_premium: 'true' },
-      }),
+  it('treats only a strict true on the member record as Crown', async () => {
+    fetchMock.mockImplementation(async url =>
+      String(url).endsWith('/getSubscriptionStatus')
+        ? json(200, {})
+        : String(url).endsWith('/login')
+        ? json(200, { access_token: 'test-session', user: member })
+        : json(200, { ...member, is_premium: 'true' }),
     );
     const result = await base44AuthGateway.signIn(
       'listener@example.com',
@@ -131,8 +139,9 @@ describe('Base44 session', () => {
     );
     expect(result).toMatchObject({
       status: 'signed-in',
-      member: { premium: false, firstName: 'Grace' },
+      member: { firstName: 'Grace' },
     });
+    expect(currentAccess()).toBe('free');
   });
 
   it('sends the reset email without revealing whether the account exists', async () => {

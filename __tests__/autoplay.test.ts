@@ -10,6 +10,7 @@ import {
   type CatalogueTrack,
 } from '../src/player/cataloguePlayback';
 import { skip } from '../src/player/controls';
+import { refreshMembership } from '../src/data/membership';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
@@ -48,10 +49,14 @@ async function signIn(premium: boolean) {
   fetchMock.mockImplementationOnce(async () =>
     json(200, {
       access_token: 'test-session',
-      user: { id: 'm1', is_premium: premium },
+      user: { id: 'm1' },
     }),
   );
   await signInBase44('listener@example.com', 'test password');
+  fetchMock.mockImplementationOnce(async () =>
+    json(200, { entitlement: { full_track_playback: premium } }),
+  );
+  await refreshMembership();
 }
 
 beforeEach(async () => {

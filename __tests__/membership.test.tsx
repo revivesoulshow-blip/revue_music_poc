@@ -2,7 +2,7 @@ import { ScrollView, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ToastProvider, Toast } from '../src/components/Toast';
 import { signInBase44, signOutBase44 } from '../src/data/base44Source';
-import { fetchBillingNotice } from '../src/data/membership';
+import { refreshMembership } from '../src/data/membership';
 import { toMember } from '../src/features/auth/base44AuthGateway';
 import { memberSince } from '../src/features/profile/profileModel';
 import { ProfileScreen } from '../src/features/profile/presentation/ProfileScreen';
@@ -32,7 +32,12 @@ let called: string[];
 const fetchMock = jest.spyOn(globalThis, 'fetch');
 
 beforeEach(async () => {
-  status = { resolution: 'linked', status: 'active', message: 'Renews soon.' };
+  status = {
+    resolution: 'linked',
+    status: 'active',
+    message: 'Renews soon.',
+    entitlement: { full_track_playback: true },
+  };
   statusCode = 200;
   called = [];
   fetchMock.mockImplementation(async input => {
@@ -53,7 +58,7 @@ describe('the billing message', () => {
     ['no billing', { resolution: 'none', status: 'unknown', message: 'None.' }],
   ])('is left out for %s', async (_, answer) => {
     status = answer;
-    expect(await fetchBillingNotice()).toBeUndefined();
+    expect(await refreshMembership()).toBeUndefined();
   });
 
   it.each([
@@ -63,7 +68,7 @@ describe('the billing message', () => {
     [{ resolution: 'provider_managed', providerManaged: true }, false],
   ])('is shown word for word for %j', async (answer, contactSupport) => {
     status = { ...answer, message: 'RSM’s own words.' };
-    expect(await fetchBillingNotice()).toEqual({
+    expect(await refreshMembership()).toEqual({
       message: 'RSM’s own words.',
       contactSupport,
     });

@@ -15,7 +15,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import {
-  fetchBillingNotice,
+  refreshMembership,
   type BillingNotice,
 } from '../../../data/membership';
 import type { PhotoFile } from '../../../data/memberPhoto';
@@ -84,14 +84,12 @@ export function ProfileScreen({
     const request = ++latestRefresh.current;
     const results = await Promise.allSettled([
       onRefreshMember(),
-      onMembership
-        ? fetchBillingNotice().then(notice => {
-            if (request === latestRefresh.current) setBilling(notice);
-          })
-        : undefined,
+      refreshMembership().then(notice => {
+        if (request === latestRefresh.current) setBilling(notice);
+      }),
     ]);
     return results.every(result => result.status === 'fulfilled');
-  }, [onRefreshMember, onMembership]);
+  }, [onRefreshMember]);
 
   useEffect(() => {
     if (onMembership) refresh();

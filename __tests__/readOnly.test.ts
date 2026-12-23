@@ -14,7 +14,7 @@ import {
   updateMe,
   uploadFile,
 } from '../src/data/base44Source';
-import { fetchBillingNotice } from '../src/data/membership';
+import { refreshMembership } from '../src/data/membership';
 import { getSignedAudio, recordStream } from '../src/data/signedAudio';
 
 const sent: string[] = [];
@@ -30,6 +30,7 @@ beforeEach(async () => {
     );
   });
   await signInBase44('listener@example.com', 'test password');
+  await refreshMembership();
   sent.length = 0;
 });
 afterEach(async () => {
@@ -49,12 +50,13 @@ it('still signs in, reads and shows billing status', async () => {
   await signInBase44('listener@example.com', 'test password');
   await fetchMe();
   await queryEntity('Track');
-  await fetchBillingNotice();
+  await refreshMembership();
   expect(sent).toEqual([
     'POST /auth/login',
     'GET /entities/User/me',
     'GET /entities/Track',
     'POST /functions/getSubscriptionStatus',
+    'GET /entities/User/me',
   ]);
 });
 

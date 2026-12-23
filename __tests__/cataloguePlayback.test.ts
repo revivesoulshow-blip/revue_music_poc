@@ -1,6 +1,7 @@
 import * as Player from 'react-native-track-player';
 import { signInBase44, signOutBase44 } from '../src/data/base44Source';
 import { onPlayRecorded } from '../src/data/memberLibrary';
+import { refreshMembership } from '../src/data/membership';
 import { AudioRefused } from '../src/data/signedAudio';
 import {
   limitPreviewRepeat,
@@ -70,10 +71,14 @@ async function signIn(premium: boolean, email?: string) {
   fetchMock.mockImplementationOnce(async () =>
     json(200, {
       access_token: 'test-session',
-      user: { id: 'm1', is_premium: premium, email },
+      user: { id: 'm1', email },
     }),
   );
   await signInBase44('listener@example.com', 'test password');
+  fetchMock.mockImplementationOnce(async () =>
+    json(200, { entitlement: { full_track_playback: premium } }),
+  );
+  await refreshMembership();
 }
 
 beforeEach(async () => {

@@ -26,6 +26,11 @@ export type Base44User = MemberSnapshot & {
 let authToken: string | null = null;
 let cachedMember: MemberSnapshot | undefined;
 
+// Changes with every sign-in and sign-out, so an answer that belongs to an
+// earlier member is never used for the next one.
+let session: object = {};
+export const currentSession = () => session;
+
 const api = (path: string) => `${BASE44.apiBase}/${BASE44.appId}${path}`;
 
 const headers = (json = false): Record<string, string> => ({
@@ -219,8 +224,6 @@ const snapshot = (user: Base44User): MemberSnapshot => ({
   id: String(user.id),
   email: typeof user.email === 'string' ? user.email : undefined,
   full_name: typeof user.full_name === 'string' ? user.full_name : undefined,
-  // Only a strict true is Premium (handoff 02, section 1).
-  is_premium: user.is_premium === true,
   created_date: typeof user.created_date === 'string' ? user.created_date : undefined,
   avatar_url: typeof user.avatar_url === 'string' ? user.avatar_url : undefined,
 });
@@ -231,7 +234,6 @@ async function remember(user: Base44User) {
 }
 
 export const currentMemberEmail = () => cachedMember?.email;
-export const currentMemberIsPremium = () => cachedMember?.is_premium === true;
 
 export type RestoredSession = { user: Base44User; offline: boolean };
 
@@ -241,6 +243,7 @@ export type RestoredSession = { user: Base44User; offline: boolean };
 export async function restoreBase44Session(): Promise<RestoredSession | null> {
   const saved = await loadSession().catch(() => null);
   if (!saved) return null;
+  session = {};
   authToken = saved.token;
   cachedMember = saved.member;
   try {
@@ -307,6 +310,7 @@ export async function signInBase44(email: string, password: string): Promise<Bas
   }
   const { access_token, user } = (await res.json()) as { access_token?: string; user?: Base44User };
   if (!access_token) throw new Error('Login response had no access token.');
+  session = {};
   authToken = access_token;
   const member = user ?? (await fetchMe());
   await remember(member);
@@ -314,6 +318,7 @@ export async function signInBase44(email: string, password: string): Promise<Bas
 }
 
 export async function signOutBase44() {
+  session = {};
   authToken = null;
   cachedMember = undefined;
   await clearSession();

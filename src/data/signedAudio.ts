@@ -1,8 +1,5 @@
-import {
-  Base44HttpError,
-  currentMemberIsPremium,
-  invokeBase44Function,
-} from './base44Source';
+import { Base44HttpError, invokeBase44Function } from './base44Source';
+import { crownRefused, currentAccess, refreshMembership } from './membership';
 
 // The only way the app gets audio (handoff 04). The server decides whether a
 // member receives the full track or a preview. The links are secrets that last
@@ -33,15 +30,18 @@ type SignedAudioResponse = {
   is_signed?: unknown;
   is_preview?: unknown;
   preview_seconds?: unknown;
+  premium_required?: unknown;
 };
 
 export async function getSignedAudio(
   trackId: string,
   premiumOnly: boolean,
 ): Promise<SignedAudio> {
-  // A Standard member never asks for the full version of a Premium track
-  // (handoff 04, section 6).
-  const wantPreview = premiumOnly && !currentMemberIsPremium();
+  // A Free member never asks for the full version of a Premium track (handoff
+  // 04, section 6). While the membership is unknown the server chooses.
+  const wantPreview = premiumOnly && currentAccess() === 'free';
+  // An earlier check failed; the member is online again, so try once more.
+  if (currentAccess() === 'unknown') refreshMembership().catch(() => {});
   const requestedAt = Date.now();
   let body: SignedAudioResponse;
   try {
@@ -54,16 +54,21 @@ export async function getSignedAudio(
   } catch (error) {
     if (!(error instanceof Base44HttpError)) throw error;
     if (
-      (error.status === 403 && error.body?.premium_required === true) ||
+      (error.status === 403 &&
+        (error.body?.premium_required === true ||
+          error.body?.code === 'premium_required')) ||
       (error.status === 404 && error.body?.code === 'preview_unavailable')
-    )
+    ) {
+      crownRefused();
       throw new AudioRefused('premium');
+    }
     if (error.status === 404) throw new AudioRefused('unavailable');
     throw error;
   }
   if (typeof body?.url !== 'string' || !body.url)
     throw new AudioRefused('unavailable');
   const isPreview = body.is_preview === true;
+  if (body.premium_required === true) crownRefused();
   return {
     url: body.url,
     isPreview,

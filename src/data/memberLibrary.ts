@@ -187,6 +187,7 @@ export async function changePlaylistTracks(
 export function parseServerDate(value: unknown) {
   const date = text(value);
   if (!date) return NaN;
+  if (/^\d{4}-\d\d-\d\d$/.test(date)) return Date.parse(date);
   return Date.parse(/(?:z|[+-]\d\d:?\d\d)$/i.test(date) ? date : `${date}Z`);
 }
 

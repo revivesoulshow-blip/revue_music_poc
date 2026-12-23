@@ -3,8 +3,6 @@ export type AuthMember = {
   firstName?: string;
   fullName?: string;
   email?: string;
-  // From the member record's is_premium. Undefined when it is not known yet.
-  premium?: boolean;
   // When the account was created, as the server sent it.
   joined?: string;
   photoUrl?: string;

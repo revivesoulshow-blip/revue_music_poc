@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { AppState, DevSettings, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import type { AuthMember } from './src/features/auth/authGateway';
@@ -26,6 +32,11 @@ import {
 } from './src/data/base44Source';
 import { deleteAccount, forgetMemberOnPhone } from './src/data/accountDeletion';
 import { FEATURES } from './src/config';
+import {
+  currentAccess,
+  onAccessChanged,
+  type Access,
+} from './src/data/membership';
 import { saveMemberPhoto, type PhotoFile } from './src/data/memberPhoto';
 import { resetPlaybackSession } from './src/player/setup';
 import {
@@ -43,7 +54,14 @@ type Entry =
       playerPreview?: { mode: PlayerDesignPreview };
     };
 
+const MEMBERSHIP: Record<Access, MembershipState> = {
+  crown: 'premium',
+  free: 'standard',
+  unknown: 'unknown',
+};
+
 function App() {
+  const access = useSyncExternalStore(onAccessChanged, currentAccess);
   const [entry, setEntry] = useState<Entry>({ screen: 'restoring' });
 
   useEffect(() => {
@@ -116,7 +134,7 @@ function App() {
   );
 
   // Re-read membership when the app comes back to the foreground, so a
-  // Premium change shows without signing in again (handoff 02).
+  // membership change shows without signing in again (handoff 02).
   const signedIn = entry.screen === 'home' && !entry.membershipPreview;
   const showMember = useCallback((member: AuthMember) => {
     setEntry(current =>
@@ -191,9 +209,7 @@ function App() {
               <CataloguePlaybackProvider>
                 <BrowseHomeScreen
                   member={entry.member}
-                  membership={
-                    entry.membershipPreview ?? membershipOf(entry.member)
-                  }
+                  membership={entry.membershipPreview ?? MEMBERSHIP[access]}
                   playerPreview={entry.playerPreview}
                   onSignOut={signOut}
                   onDeleteAccount={
@@ -218,12 +234,6 @@ function App() {
       {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>
   );
-}
-
-function membershipOf(member: AuthMember): MembershipState {
-  if (member.premium === true) return 'premium';
-  if (member.premium === false) return 'standard';
-  return 'unknown';
 }
 
 const styles = StyleSheet.create({
