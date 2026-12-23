@@ -1,3 +1,4 @@
+import { FEATURES } from '../../../config';
 import { useToast } from '../../../components/Toast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -388,6 +389,8 @@ function Overview({
       </SettingsGroup>
       <Text style={[profileType.caption, styles.version]}>
         Revive Soul Music · Version 1.0.0
+        {FEATURES.readOnly &&
+          '\nTesting build: playback and changes are switched off.'}
       </Text>
     </View>
   );

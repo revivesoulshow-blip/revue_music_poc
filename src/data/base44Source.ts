@@ -1,4 +1,4 @@
-import { BASE44 } from '../config';
+import { BASE44, FEATURES } from '../config';
 import {
   clearSession,
   loadSession,
@@ -84,7 +84,28 @@ async function expireSession() {
   expiryListeners.forEach(listener => listener());
 }
 
+export class ReadOnlyBuildError extends Error {
+  constructor() {
+    super('This is switched off in the testing build.');
+    this.name = 'ReadOnlyBuildError';
+  }
+}
+
+// Everything the app sends goes through send(), so this covers every feature,
+// including ones added later: only reads and these two calls get out.
+const READ_ONLY_POSTS = ['/auth/login', '/functions/getSubscriptionStatus'];
+
+function blockedByReadOnly(path: string, init: RequestInit) {
+  const method = (init.method ?? 'GET').toUpperCase();
+  return (
+    FEATURES.readOnly &&
+    method !== 'GET' &&
+    !(method === 'POST' && READ_ONLY_POSTS.includes(path))
+  );
+}
+
 async function send(path: string, init: RequestInit = {}) {
+  if (blockedByReadOnly(path, init)) throw new ReadOnlyBuildError();
   try {
     return await fetch(api(path), init);
   } catch {

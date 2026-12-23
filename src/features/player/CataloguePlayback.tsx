@@ -18,6 +18,7 @@ import type {
   TrackCover,
 } from '../../catalog/catalogTypes';
 import { useToast } from '../../components/Toast';
+import { ReadOnlyBuildError } from '../../data/base44Source';
 import { AudioRefused } from '../../data/signedAudio';
 import { setSimilarFinder } from '../../player/autoplay';
 import {
@@ -156,7 +157,11 @@ export function CataloguePlaybackProvider({
             toastRef.current.show(
               `“${item.title}” isn’t available to play right now.`,
             );
-        } else
+        } else if (error instanceof ReadOnlyBuildError)
+          toastRef.current.show(
+            'Playback is switched off in the testing build.',
+          );
+        else
           toastRef.current.show(
             'Couldn’t start playback. Check your connection and try again.',
           );
