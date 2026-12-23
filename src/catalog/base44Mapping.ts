@@ -81,11 +81,12 @@ export function mapPlaylist(record: Record_) {
   };
 }
 
-const key = (value: string) => value.trim().toLowerCase();
+// RSM writes some names differently from the design, such as "HOUSE/EDM" and
+// "House / EDM", so compare letters and digits only.
+const key = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '');
 
-// The Genre fields are not documented yet (request R5). Use the record's own
-// image when it has one, otherwise the approved design's artwork for that
-// genre name, otherwise the placeholder.
+// Use the genre's own image_url when it has one, otherwise the approved
+// design's artwork for that name, otherwise the placeholder (decision R5).
 const designArtwork = new Map(
   discoveryGenres.map(genre => [key(genre.title), genre.artwork]),
 );
@@ -96,11 +97,7 @@ export function genreName(record: Record_) {
 
 export function mapGenre(record: Record_): GenreTile {
   const title = genreName(record);
-  const own = artworkFrom(
-    record.image_url,
-    record.cover_image_url,
-    record.image,
-  );
+  const own = artworkFrom(record.image_url);
   return {
     id: String(record.id),
     title,

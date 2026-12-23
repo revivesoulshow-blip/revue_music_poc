@@ -86,6 +86,21 @@ describe('Base44 catalogue mapping', () => {
     expect(partial.tracks?.[1].duration).toBe('');
   });
 
+  // The five genres RSM has no image for (decision R5), spelled as they are.
+  it.each([
+    'Holy Day Music',
+    'Pop',
+    'Philly Fiya',
+    'HOUSE/EDM',
+    'Kids & Family',
+  ])('has artwork for %s', name => {
+    expect(mapGenre({ id: 'g', name }).artwork).not.toBe(placeholderArtwork);
+    const image_url = 'https://cdn.test/own.jpg';
+    expect(mapGenre({ id: 'g', name, image_url }).artwork).toEqual({
+      uri: image_url,
+    });
+  });
+
   it('uses the design artwork for a genre without its own image', () => {
     const genre = mapGenre({ id: 'g1', name: 'Gospel / Worship' });
     expect(genre.title).toBe('Gospel / Worship');
