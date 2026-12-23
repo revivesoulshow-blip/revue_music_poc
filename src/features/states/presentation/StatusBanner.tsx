@@ -39,6 +39,7 @@ export function StatusBanner({
       </View>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Retry"
         accessibilityState={{ disabled: busy, busy }}
         disabled={busy}
         onPress={onRetry}

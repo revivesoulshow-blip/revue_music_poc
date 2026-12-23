@@ -102,6 +102,9 @@ export function PersonalDetails({
         </View>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={
+            saving && chosen ? 'Saving photo' : 'Change photo'
+          }
           accessibilityState={{ disabled: saving, busy: saving }}
           disabled={saving}
           onPress={changePhoto}

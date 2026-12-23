@@ -131,6 +131,8 @@ export function VerifyEmailScreen({
         <Text style={[type.callout, styles.resendPrompt]}>Didn’t get it?</Text>
         <Pressable
           accessibilityRole="button"
+          // Without a label, Android keeps saying "busy" after it has finished.
+          accessibilityLabel={resending ? 'Sending' : 'Send a new code'}
           accessibilityState={{ disabled: waiting, busy: resending }}
           disabled={waiting}
           onPress={onResend}
