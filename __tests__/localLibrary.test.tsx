@@ -240,9 +240,7 @@ test('opens playlist and song options, defers sharing, and persists local change
   await mount(true);
   open('Playlist options');
   await choose('Share');
-  expect(JSON.stringify(view!.toJSON())).toContain(
-    'Sharing will be available in Milestone 4.',
-  );
+  expect(JSON.stringify(view!.toJSON())).toContain('This can’t be shared.');
   expect(view!.root.findAllByType(OptionsSheet)).toHaveLength(0);
 
   open('Playlist options');

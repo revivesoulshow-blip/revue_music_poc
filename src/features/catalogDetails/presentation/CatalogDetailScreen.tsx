@@ -8,7 +8,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useToast } from '../../../components/Toast';
+import { useLinks } from '../../../links';
 import { useLibrary } from '../../library/LibraryContext';
 import { LibraryArt } from '../../library/presentation/LibraryParts';
 import { OptionsSheet } from '../../library/presentation/LibrarySheets';
@@ -62,11 +62,10 @@ export function CatalogDetailScreen({
   onBack,
   onOpen,
 }: Props) {
-  const toast = useToast();
+  const links = useLinks();
   const library = useLibrary();
   const [showDetails, setShowDetails] = useState(false);
   const [trackOptions, setTrackOptions] = useState<CatalogOptionTrack>();
-  const share = () => toast.defer('Sharing');
   // Saved albums are deferred by RSM (handoff B2): only the design preview
   // shows the Save control.
   const canSave = useCatalogSource().kind === 'preview';
@@ -102,6 +101,19 @@ export function CatalogDetailScreen({
     ? { ...playlist, collection: undefined }
     : undefined;
   const collection = subject?.collection;
+  const share = (afterSheet = false) => {
+    if (!loaded || !subject) return;
+    links.share(
+      {
+        kind: route.kind,
+        id: loaded.id,
+        title: subject.title,
+        by: album?.subtitle,
+        isPrivate: playlist?.isPrivate,
+      },
+      { afterSheet },
+    );
+  };
   return (
     <View style={styles.screen}>
       <ScrollView
@@ -132,7 +144,7 @@ export function CatalogDetailScreen({
             topInset={topInset}
             premium={premium}
             onOpen={onOpen}
-            onShare={share}
+            onShare={() => share()}
             onOptions={() => setShowDetails(true)}
             onTrackOptions={setTrackOptions}
           />
@@ -141,7 +153,7 @@ export function CatalogDetailScreen({
           <ArtistContent
             artist={artist}
             onOpen={onOpen}
-            onShare={share}
+            onShare={() => share()}
             onTrackOptions={setTrackOptions}
           />
         )}
@@ -150,7 +162,7 @@ export function CatalogDetailScreen({
             playlist={playlist}
             topInset={topInset}
             premium={premium}
-            onShare={share}
+            onShare={() => share()}
             onOptions={() => setShowDetails(true)}
             onTrackOptions={setTrackOptions}
           />
@@ -190,7 +202,7 @@ export function CatalogDetailScreen({
               icon: require('../../player/assets/option-share.png'),
               onPress: () => {
                 setShowDetails(false);
-                share();
+                share(true);
               },
             },
           ]}

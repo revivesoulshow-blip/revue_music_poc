@@ -1,5 +1,6 @@
 import { FEATURES } from '../../../config';
 import { useToast } from '../../../components/Toast';
+import { useLinks } from '../../../links';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
@@ -77,6 +78,7 @@ export function ProfileScreen({
   const [billing, setBilling] = useState<BillingNotice>();
   const latestRefresh = useRef(0);
   const toast = useToast();
+  const links = useLinks();
   const onMembership = page === 'membership';
 
   const refresh = useCallback(async () => {
@@ -169,7 +171,7 @@ export function ProfileScreen({
             onDelete={
               onDeleteAccount
                 ? () => setDeleting(true)
-                : () => toast.defer('Account deletion')
+                : () => links.openPage('accountDeletion')
             }
           />
         )}
@@ -223,7 +225,7 @@ function Overview({
 }) {
   const { data } = useLibrary();
   const autoplay = useAutoplayPreference();
-  const toast = useToast();
+  const links = useLinks();
   const premium = membership === 'premium';
   const title = premium
     ? 'Crown Member · Active'
@@ -350,23 +352,28 @@ function Overview({
         <SettingsRow
           label="Help & support"
           icon={require('../assets/support.png')}
-          onPress={() => toast.defer('In-app help')}
+          onPress={() => links.openPage('support')}
           access="external"
         />
         <SettingsRow
           label="Share Revive Soul Music"
           icon={require('../assets/share.png')}
-          onPress={() => toast.defer('Sharing')}
+          onPress={links.shareApp}
         />
         <SettingsRow
           label="Terms of Service"
           access="external"
-          onPress={() => toast.defer('Terms of Service')}
+          onPress={() => links.openPage('terms')}
         />
         <SettingsRow
           label="Privacy Policy"
           access="external"
-          onPress={() => toast.defer('Privacy Policy')}
+          onPress={() => links.openPage('privacy')}
+        />
+        <SettingsRow
+          label="Account Deletion"
+          access="external"
+          onPress={() => links.openPage('accountDeletion')}
           last
         />
       </SettingsGroup>

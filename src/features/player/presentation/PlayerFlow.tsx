@@ -26,6 +26,7 @@ import { placeholderArtwork } from '../../../catalog/base44Mapping';
 import type { CatalogRoute } from '../../../catalog/catalogTypes';
 import { featuredRelease } from '../../../catalog/previewCatalog';
 import { Toast, useToast } from '../../../components/Toast';
+import { useLinks } from '../../../links';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
 import { showAudioOutput } from '../../../player/audioOutput';
@@ -77,6 +78,7 @@ export function PlayerFlow({
   const [notice, setNotice] = useState<Notice>();
   const [playlistSong, setPlaylistSong] = useState<LibrarySong>();
   const toast = useToast();
+  const links = useLinks();
   const track = useActiveTrack();
   const playback = usePlaybackState();
   const livePreview =
@@ -161,7 +163,16 @@ export function PlayerFlow({
         id: track.albumId,
       });
   };
-  const shareTrack = () => deferAction('Sharing');
+  const shareTrack = () => {
+    if (!track) return;
+    navigate('player');
+    links.share({
+      kind: 'track',
+      id: isCatalogueTrack(track) ? track.catalogueId : undefined,
+      title: track.title ?? 'Track',
+      by: track.artist,
+    });
+  };
   const chooseOutput = () => {
     showAudioOutput().catch(() =>
       showError('Could not open the audio output picker.'),

@@ -1,4 +1,4 @@
-import { useToast } from '../../../components/Toast';
+import { useLinks } from '../../../links';
 import { useRef, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../../../theme';
@@ -33,7 +33,7 @@ export function SignInScreen({
   requestError,
   busy,
 }: Props) {
-  const toast = useToast();
+  const links = useLinks();
   const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
 
   return (
@@ -85,12 +85,17 @@ export function SignInScreen({
       </Text>
       <View style={styles.spacer} />
       <View style={styles.legal}>
-        {(['Terms of Service', 'Privacy Policy'] as const).map(label => (
+        {(
+          [
+            ['Terms of Service', 'terms'],
+            ['Privacy Policy', 'privacy'],
+          ] as const
+        ).map(([label, page]) => (
           <Pressable
             key={label}
-            accessibilityRole="button"
+            accessibilityRole="link"
             hitSlop={8}
-            onPress={() => toast.defer(label)}
+            onPress={() => links.openPage(page)}
           >
             <Text style={[type.caption, styles.footer]}>{label}</Text>
           </Pressable>

@@ -351,6 +351,7 @@ export function createLiveCatalog(): CatalogSource {
         ...mapPlaylist(record),
         tracks,
         missing: ids.length - tracks.length,
+        isPrivate: record.is_public !== true,
       };
     },
 

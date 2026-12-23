@@ -24,6 +24,8 @@ export type LibraryPlaylist = {
   songs: string[];
   // Someone else's playlist that this member helps edit.
   shared?: boolean;
+  // Nobody else can open it, so it can't be shared.
+  isPrivate?: boolean;
 };
 export type LocalLibrary = {
   songs: string[];

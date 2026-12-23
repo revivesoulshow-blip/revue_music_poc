@@ -1,3 +1,4 @@
+import { Share } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { ToastProvider } from '../src/components/Toast';
 import { PlayerFlow } from '../src/features/player/presentation/PlayerFlow';
@@ -98,4 +99,18 @@ it('finds an artist by name and offers no album for a single', async () => {
     id: undefined,
   });
   close();
+});
+
+it('shares the playing track by its catalogue id', async () => {
+  const share = jest
+    .spyOn(Share, 'share')
+    .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  const { option, close } = await openOptions(live);
+  await act(async () => option('Share').props.onPress());
+  expect(share).toHaveBeenCalledWith({
+    message: 'Rise by Asa',
+    url: 'https://revivesoulmusic.com/functions/shareTrack?id=t1',
+  });
+  close();
+  share.mockRestore();
 });

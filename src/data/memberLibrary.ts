@@ -25,6 +25,7 @@ export type MemberPlaylist = {
   // Someone else's playlist that this member helps edit. They can change it
   // but not delete it.
   shared: boolean;
+  isPrivate: boolean;
 };
 
 export type MemberPlay = { track: MemberTrack; at: number };
@@ -116,6 +117,7 @@ const toPlaylist = (row: Row, shared = false): MemberPlaylist => ({
   title: text(row.name) ?? 'Playlist',
   trackIds: trackIdsOf(row),
   shared,
+  isPrivate: row.is_public !== true,
 });
 
 export async function listPlaylists(): Promise<MemberPlaylist[]> {
@@ -155,7 +157,13 @@ export async function createPlaylist(title: string): Promise<MemberPlaylist> {
     track_count: 0,
   });
   if (!text(row.id)) throw new Error('The new playlist has no id.');
-  return { id: String(row.id), title, trackIds: [], shared: false };
+  return {
+    id: String(row.id),
+    title,
+    trackIds: [],
+    shared: false,
+    isPrivate: true,
+  };
 }
 
 export const renamePlaylist = (id: string, title: string) =>

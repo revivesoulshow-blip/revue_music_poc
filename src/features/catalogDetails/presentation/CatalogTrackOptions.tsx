@@ -1,5 +1,6 @@
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useToast } from '../../../components/Toast';
+import { useLinks } from '../../../links';
 import { useLibrary } from '../../library/LibraryContext';
 import { LibraryArt } from '../../library/presentation/LibraryParts';
 import { OptionsSheet } from '../../library/presentation/LibrarySheets';
@@ -22,6 +23,7 @@ export function CatalogTrackOptions({
   const { bottom } = useSafeAreaInsets();
   const { data, songFor, toggleSong } = useLibrary();
   const toast = useToast();
+  const links = useLinks();
   const song = songFor(track);
 
   return (
@@ -49,7 +51,15 @@ export function CatalogTrackOptions({
           icon: require('../../player/assets/option-share.png'),
           onPress: () => {
             onClose();
-            toast.defer('Sharing');
+            links.share(
+              {
+                kind: 'track',
+                id: track.id,
+                title: track.title,
+                by: track.subtitle,
+              },
+              { afterSheet: true },
+            );
           },
         },
       ]}

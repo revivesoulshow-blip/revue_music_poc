@@ -184,6 +184,7 @@ export function createLiveLibrary({
           title: item.title,
           songs: item.trackIds,
           shared: item.shared,
+          isPrivate: item.isPrivate,
         })),
         played: plays.map(play => ({ id: play.track.id, at: play.at })),
       };
@@ -296,7 +297,13 @@ export function createLiveLibrary({
         confirm(data => ({
           ...data,
           playlists: [
-            { id: created.id, title, songs: [], shared: false },
+            {
+              id: created.id,
+              title,
+              songs: [],
+              shared: false,
+              isPrivate: true,
+            },
             ...data.playlists,
           ],
         }));

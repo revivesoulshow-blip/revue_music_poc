@@ -123,6 +123,7 @@ beforeEach(async () => {
         id: 'p1',
         name: 'Sunday',
         owner_email: me,
+        is_public: true,
         track_ids: ['a', 'b', 'gone'],
         track_count: 3,
       },
@@ -182,8 +183,14 @@ it('loads only this member’s likes, playlists and plays', async () => {
   const { data } = (await library()).getState();
   expect(data.songs).toEqual(['a', 'b']);
   expect(data.playlists).toEqual([
-    { id: 'p1', title: 'Sunday', songs: ['a', 'b', 'gone'], shared: false },
-    { id: 'p2', title: 'Choir', songs: ['c'], shared: true },
+    {
+      id: 'p1',
+      title: 'Sunday',
+      songs: ['a', 'b', 'gone'],
+      shared: false,
+      isPrivate: false,
+    },
+    { id: 'p2', title: 'Choir', songs: ['c'], shared: true, isPrivate: true },
   ]);
   expect(data.played.map(play => play.id)).toEqual(['a']);
   expect(writes()).toEqual([]);

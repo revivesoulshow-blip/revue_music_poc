@@ -10,6 +10,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useToast } from '../../../components/Toast';
+import { useLinks, type Shared } from '../../../links';
 import { colors, radius } from '../../../theme';
 import {
   findAlbum,
@@ -69,6 +70,7 @@ export function LibraryScreen({
   const library = useLibrary();
   const { data, live, createPlaylist, addSongs, refresh } = library;
   const toast = useToast();
+  const links = useLinks();
   const [page, setPage] = useState<Page>(() =>
     initialPlaylistId &&
     data.playlists.some(item => item.id === initialPlaylistId)
@@ -109,9 +111,13 @@ export function LibraryScreen({
 
   const showPlaylist = (id: string) => setPage({ kind: 'playlist', id });
   const closeSheet = () => setSheet(undefined);
-  const share = () => {
+  const share = (item: Shared) => {
     closeSheet();
-    toast.defer('Sharing');
+    // Preview songs and playlists only exist in the design, not on the site.
+    links.share(
+      { ...item, id: live ? item.id : undefined },
+      { afterSheet: true },
+    );
   };
 
   return (
@@ -217,7 +223,7 @@ export function LibraryScreen({
             {
               title: 'Share',
               icon: require('../../player/assets/option-share.png'),
-              onPress: share,
+              onPress: () => share({ kind: 'playlist', ...playlist }),
             },
             // Only the owner can delete a playlist.
             ...(playlist.shared
@@ -280,7 +286,13 @@ export function LibraryScreen({
             {
               title: 'Share',
               icon: require('../../player/assets/option-share.png'),
-              onPress: share,
+              onPress: () =>
+                share({
+                  kind: 'track',
+                  id: sheet.song.id,
+                  title: sheet.song.title,
+                  by: sheet.song.artist,
+                }),
             },
             {
               title: 'Remove from playlist',

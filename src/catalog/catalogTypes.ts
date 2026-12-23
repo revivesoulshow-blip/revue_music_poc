@@ -66,6 +66,8 @@ export type PlaylistDetail = Cover & {
   tracks?: TrackCover[];
   // Tracks on the list that are no longer in the catalogue.
   missing?: number;
+  // Only its owner and collaborators can open it, in the app or on the site.
+  isPrivate?: boolean;
 };
 
 export type HomeCatalog = {
