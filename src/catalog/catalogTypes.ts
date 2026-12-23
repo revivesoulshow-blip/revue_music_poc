@@ -22,6 +22,8 @@ export type GenreTile = {
   id?: string;
   title: string;
   artwork: ImageSourcePropType;
+  // Shown when the genre's own image fails to load.
+  fallback?: ImageSourcePropType;
 };
 
 // Release tiles carry the filter chips they belong to, such as an album/single

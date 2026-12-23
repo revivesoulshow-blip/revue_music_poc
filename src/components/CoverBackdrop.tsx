@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import {
   Image,
   StyleSheet,
@@ -35,15 +35,20 @@ export function Shade({ stops }: { stops: readonly ShadeStop[] }) {
 
 export function CoverBackdrop({
   artwork,
+  fallback,
   stops,
 }: {
   artwork: ImageSourcePropType;
+  // Shown when the artwork's own address no longer loads.
+  fallback?: ImageSourcePropType;
   stops: readonly ShadeStop[];
 }) {
+  const [failed, setFailed] = useState<ImageSourcePropType>();
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Image
-        source={artwork}
+        source={fallback && failed === artwork ? fallback : artwork}
+        onError={() => setFailed(artwork)}
         resizeMode="cover"
         style={styles.cover}
         accessible={false}

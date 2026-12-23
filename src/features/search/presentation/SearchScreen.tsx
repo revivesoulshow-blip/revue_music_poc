@@ -270,6 +270,7 @@ export function SearchScreen({
                   >
                     <CoverBackdrop
                       artwork={genre.artwork}
+                      fallback={genre.fallback}
                       stops={[
                         [0, 0.1],
                         [1, 0.8],

@@ -146,6 +146,7 @@ function AllGenres({ onOpen }: Pick<Props, 'onOpen'>) {
           >
             <CoverBackdrop
               artwork={genre.artwork}
+              fallback={genre.fallback}
               stops={[
                 [0, 0.1],
                 [1, 0.8],
@@ -215,6 +216,7 @@ function GenrePage({
       <View style={styles.hero}>
         <CoverBackdrop
           artwork={genre.artwork}
+          fallback={genre.fallback}
           stops={[
             [0, 0.3],
             [0.45, 0.2],
@@ -275,6 +277,7 @@ function GenrePage({
           >
             <CoverBackdrop
               artwork={genre.artwork}
+              fallback={genre.fallback}
               stops={[
                 [0, 0],
                 [0.45, 0.15],

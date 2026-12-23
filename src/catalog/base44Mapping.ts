@@ -98,13 +98,12 @@ export function genreName(record: Record_) {
 export function mapGenre(record: Record_): GenreTile {
   const title = genreName(record);
   const own = artworkFrom(record.image_url);
+  const fallback = designArtwork.get(key(title)) ?? placeholderArtwork;
   return {
     id: String(record.id),
     title,
-    artwork:
-      own !== placeholderArtwork
-        ? own
-        : designArtwork.get(key(title)) ?? placeholderArtwork,
+    artwork: own !== placeholderArtwork ? own : fallback,
+    fallback,
   };
 }
 
