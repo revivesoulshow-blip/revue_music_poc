@@ -682,7 +682,7 @@ function ResultRow({
               style={styles.smallLock}
               accessible={false}
             />
-            <Text style={[styles.overline, styles.amber]}>PREMIUM</Text>
+            <Text style={[styles.overline, styles.amber]}>CROWN</Text>
           </View>
         )}
       </Pressable>

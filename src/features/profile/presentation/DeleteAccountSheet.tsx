@@ -4,6 +4,7 @@ import {
   Image,
   Modal,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -11,16 +12,23 @@ import {
 import { colors, radius } from '../../../theme';
 import { ProfileButton, profileType } from './ProfileParts';
 
+// Covers the points RSM requires (decision D3). RSM's own approved text replaces
+// this once they send it. Shown to everyone: a Free member can still have a
+// subscription that is being billed.
+const NOTES = [
+  'If you have an active subscription, we cancel it first. Future billing stops, and paid days left in the current period aren’t refunded.',
+  'If your subscription can’t be cancelled, your account won’t be deleted.',
+  'We keep the financial and audit records we need to retain, such as purchases and subscription history.',
+];
+
 // The first of two confirmations. The second is the system alert, so a stray
 // tap can't delete an account.
 export function DeleteAccountSheet({
   bottom,
-  premium,
   onDelete,
   onClose,
 }: {
   bottom: number;
-  premium: boolean;
   onDelete: () => Promise<void>;
   onClose: () => void;
 }) {
@@ -75,38 +83,37 @@ export function DeleteAccountSheet({
           style={[styles.sheet, { paddingBottom: bottom + 6 }]}
         >
           <View style={styles.grabber} />
-          <View style={styles.icon}>
-            <Image
-              source={require('../assets/delete-sheet.png')}
-              style={styles.glyph}
-              accessible={false}
-            />
-          </View>
-          <Text
-            accessibilityRole="header"
-            style={[profileType.heading, styles.center]}
+          <ScrollView
+            bounces={false}
+            style={styles.scroll}
+            contentContainerStyle={styles.details}
           >
-            Delete your account?
-          </Text>
-          <Text style={[profileType.body, profileType.muted, styles.center]}>
-            Deleting your account ends your access immediately and removes your
-            playlists, favorites and listening history. If you have an active
-            subscription, it is cancelled first. This can’t be undone.
-          </Text>
-          {premium && (
-            <View style={styles.note}>
+            <View style={styles.icon}>
               <Image
-                source={require('../assets/sparkles-note.png')}
-                style={styles.noteIcon}
+                source={require('../assets/delete-sheet.png')}
+                style={styles.glyph}
                 accessible={false}
               />
-              <Text style={[profileType.caption, styles.noteText]}>
-                Premium ends right away and billing stops. Paid days left in
-                this period aren’t refunded. If your subscription can’t be
-                cancelled, your account won’t be deleted.
-              </Text>
             </View>
-          )}
+            <Text
+              accessibilityRole="header"
+              style={[profileType.heading, styles.center]}
+            >
+              Delete your account?
+            </Text>
+            <Text style={[profileType.body, profileType.muted, styles.center]}>
+              Deleting your account ends your access immediately and removes
+              your playlists, favorites and listening history. This can’t be
+              undone.
+            </Text>
+            <View style={styles.note}>
+              {NOTES.map(note => (
+                <Text key={note} style={profileType.caption}>
+                  {note}
+                </Text>
+              ))}
+            </View>
+          </ScrollView>
           {!!problem && (
             <Text
               accessibilityRole="alert"
@@ -143,6 +150,7 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.6)',
   },
   sheet: {
+    maxHeight: '90%',
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 10,
@@ -172,17 +180,15 @@ const styles = StyleSheet.create({
   },
   glyph: { width: 30, height: 30 },
   center: { textAlign: 'center' },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  details: { gap: 8 },
   note: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
     padding: 12,
-    gap: 10,
+    gap: 8,
     marginTop: 6,
     backgroundColor: colors.elevated,
     borderRadius: radius.lg,
   },
-  noteIcon: { width: 16, height: 16 },
-  noteText: { flex: 1 },
   problem: { color: colors.danger, marginTop: 6 },
   actions: { gap: 10, marginTop: 16, marginBottom: 8 },
 });

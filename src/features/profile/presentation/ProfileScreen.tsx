@@ -200,7 +200,6 @@ export function ProfileScreen({
       {deleting && onDeleteAccount && (
         <DeleteAccountSheet
           bottom={bottom}
-          premium={membership === 'premium'}
           onDelete={onDeleteAccount}
           onClose={() => setDeleting(false)}
         />
@@ -227,14 +226,14 @@ function Overview({
   const toast = useToast();
   const premium = membership === 'premium';
   const title = premium
-    ? 'Premium · Active'
+    ? 'Crown Member · Active'
     : membership === 'standard'
-    ? 'Standard'
+    ? 'Free'
     : 'Status unavailable';
   const subtitle = premium
-    ? 'All premium tracks unlocked.'
+    ? 'Every track is unlocked.'
     : membership === 'standard'
-    ? 'Premium-only tracks show a lock.'
+    ? 'Crown Member tracks show a lock.'
     : 'Pull down to check again.';
 
   return (

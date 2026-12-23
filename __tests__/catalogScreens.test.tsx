@@ -101,7 +101,7 @@ it('opens a live album by id without the deferred Save control', async () => {
   const shown = texts(view);
   expect(shown).toContain('Morning Psalms');
   expect(shown).toContain('Album · 2 songs');
-  expect(shown).toContain('PREMIUM');
+  expect(shown).toContain('CROWN');
   expect(view.root.findAll(saveControl)).toHaveLength(0);
 });
 
@@ -256,7 +256,7 @@ it('opens a public playlist and plays from the tapped song', async () => {
   const shown = texts(view);
   expect(shown).toContain('For the morning.');
   expect(shown).toContain('Playlist · 2 songs');
-  expect(shown).toContain('PREMIUM');
+  expect(shown).toContain('CROWN');
   expect(shown).toContain('1 song no longer available.');
   await press(view, 'Play Song b by Asa');
   expect(playCatalogue).toHaveBeenCalledWith(

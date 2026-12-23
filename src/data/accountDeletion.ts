@@ -23,10 +23,11 @@ function explain(error: unknown) {
   if (error instanceof Base44NetworkError)
     return 'We lost the connection before we got an answer, so we can’t tell if your account was deleted. Check your connection, then close and reopen the app.';
   if (error instanceof Base44HttpError && error.body?.deleted === false) {
-    if (error.status === 502)
-      return 'We couldn’t delete your account because your subscription couldn’t be cancelled. Nothing has changed. Please contact support.';
-    if (error.status === 403)
-      return 'We couldn’t delete your account because we couldn’t confirm your billing details. Please contact support.';
+    // RSM asks for these two to be told apart (decision D3).
+    if (error.body.billing_canceled === true)
+      return 'Your billing has stopped, but we couldn’t finish deleting your account. It still exists and needs our team to complete the deletion. Please contact support.';
+    if (error.status === 502 || error.status === 403)
+      return 'We couldn’t cancel or confirm your subscription, so nothing was deleted. Please contact support.';
   }
   return 'We couldn’t finish deleting your account. Please contact support.';
 }

@@ -350,11 +350,16 @@ export function MembershipPage({
           <View style={styles.planRow}>
             <MembershipMark premium={premium} large />
             <View style={styles.fieldText}>
-              <Text style={profileType.heading}>
+              <Text
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                numberOfLines={1}
+                style={profileType.heading}
+              >
                 {premium
-                  ? 'Premium'
+                  ? 'Crown Member'
                   : membership === 'standard'
-                  ? 'Standard'
+                  ? 'Free'
                   : 'Status unavailable'}
               </Text>
               <Text style={profileType.callout}>Revive Soul Music</Text>
@@ -384,9 +389,9 @@ export function MembershipPage({
         )}
         {premium ? (
           <>
-            <Text style={profileType.overline}>INCLUDED WITH PREMIUM</Text>
+            <Text style={profileType.overline}>INCLUDED FOR CROWN MEMBERS</Text>
             {[
-              'Every premium track and album',
+              'Every Crown Member track and album',
               'Full catalogue in search and genres',
               'Playlists and favorites synced with the site',
             ].map(perk => (
@@ -405,7 +410,7 @@ export function MembershipPage({
         ) : (
           <Text style={profileType.body}>
             {membership === 'standard'
-              ? 'Premium-only tracks show a lock.'
+              ? 'Crown Member tracks show a lock.'
               : 'We couldn’t confirm your membership. Pull down to check again.'}
           </Text>
         )}

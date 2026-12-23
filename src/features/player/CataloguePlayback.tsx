@@ -101,7 +101,7 @@ export function CataloguePlaybackProvider({
       onTrackSkipped(({ title, reason }) =>
         toastRef.current.show(
           reason === 'premium'
-            ? `Skipped “${title}”, which is for Premium members.`
+            ? `Skipped “${title}”, which is for Crown Members.`
             : `Skipped “${title}”, which isn’t available to play.`,
         ),
       ),

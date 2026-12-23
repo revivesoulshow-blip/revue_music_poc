@@ -14,7 +14,7 @@ export function PremiumPreviewBadge({ seconds = 30 }: { seconds?: number }) {
           style={styles.badgeIcon}
           accessible={false}
         />
-        <Text style={[playerType.overline, styles.badgeLabel]}>PREMIUM</Text>
+        <Text style={[playerType.overline, styles.badgeLabel]}>CROWN</Text>
       </View>
       <Text style={playerType.caption}>{seconds}-second preview</Text>
     </View>
@@ -52,8 +52,7 @@ export function PreviewEndedSheet({
           Preview ended
         </Text>
         <Text style={[playerType.text, styles.message]}>
-          {track.title} by {track.subtitle} is available to Premium members.
-          Your account has Standard access.
+          {track.title} by {track.subtitle} is available to Crown Members.
         </Text>
         <Pressable
           accessibilityRole="button"

@@ -55,10 +55,26 @@ describe('the request', () => {
   });
 
   it.each([
-    ['billing not cancelled', 502, { deleted: false }, 'Nothing has changed'],
+    [
+      'billing not cancelled',
+      502,
+      { deleted: false, billing_canceled: false },
+      'nothing was deleted',
+    ],
     ['a gateway error', 502, undefined, 'couldn’t finish'],
-    ['billing mismatch', 403, { deleted: false }, 'confirm your billing'],
-    ['failed cleanup', 500, { deleted: false }, 'couldn’t finish'],
+    [
+      'billing mismatch',
+      403,
+      { deleted: false, billing_canceled: false },
+      'nothing was deleted',
+    ],
+    [
+      'account removal failing after billing stopped',
+      500,
+      { deleted: false, billing_canceled: true, cleanup: { failed: [] } },
+      'Your billing has stopped',
+    ],
+    ['another server error', 500, { deleted: false }, 'couldn’t finish'],
     ['no clear yes', 200, { success: true }, 'couldn’t finish'],
   ])('never claims success after %s', async (_, code, body, words) => {
     answer = () =>
@@ -92,15 +108,10 @@ describe('the sheet', () => {
   });
   afterEach(() => act(() => view.unmount()));
 
-  const open = (onDelete: () => Promise<void>, premium = false) =>
+  const open = (onDelete: () => Promise<void>) =>
     act(async () => {
       view = create(
-        <DeleteAccountSheet
-          bottom={0}
-          premium={premium}
-          onDelete={onDelete}
-          onClose={onClose}
-        />,
+        <DeleteAccountSheet bottom={0} onDelete={onDelete} onClose={onClose} />,
       );
     });
   const words = () =>
@@ -155,11 +166,15 @@ describe('the sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('tells only Premium members about paid days', async () => {
+  it('covers every point RSM requires', async () => {
     await open(async () => {});
-    expect(words()).not.toContain('refunded');
-    act(() => view.unmount());
-    await open(async () => {}, true);
-    expect(words()).toContain('refunded');
+    for (const point of [
+      'we cancel it first',
+      'Future billing stops',
+      'aren’t refunded',
+      'financial and audit records',
+      'can’t be undone',
+    ])
+      expect(words()).toContain(point);
   });
 });

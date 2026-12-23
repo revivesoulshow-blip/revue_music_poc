@@ -15,7 +15,7 @@ export function PremiumSheet({
     <Modal animationType="fade" transparent visible onRequestClose={onClose}>
       <View style={styles.overlay}>
         <Pressable
-          accessibilityLabel="Close Premium track"
+          accessibilityLabel="Close Crown Member track"
           accessibilityRole="button"
           onPress={onClose}
           style={StyleSheet.absoluteFill}
@@ -40,11 +40,10 @@ export function PremiumSheet({
             </View>
           </View>
           <Text accessibilityRole="header" style={styles.heading}>
-            Premium track
+            Crown Member track
           </Text>
           <Text style={[styles.body, styles.center, styles.sheetText]}>
-            {item.title} by {item.subtitle} is available to Premium members.
-            Your account has Standard access.
+            {item.title} by {item.subtitle} is available to Crown Members.
           </Text>
           <Pressable
             accessibilityRole="button"

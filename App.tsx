@@ -86,14 +86,14 @@ function App() {
       DevSettings.addMenuItem('Preview auth screens', () =>
         setEntry({ screen: 'auth' }),
       );
-      DevSettings.addMenuItem('Preview Home (Standard)', () =>
+      DevSettings.addMenuItem('Preview Home (Free)', () =>
         setEntry({
           screen: 'home',
           member: previewMember,
           membershipPreview: 'standard',
         }),
       );
-      DevSettings.addMenuItem('Preview Home (Premium)', () =>
+      DevSettings.addMenuItem('Preview Home (Crown Member)', () =>
         setEntry({
           screen: 'home',
           member: previewMember,
@@ -107,7 +107,7 @@ function App() {
           membershipPreview: 'standard',
           playerPreview: { mode },
         });
-      DevSettings.addMenuItem('Preview Premium track UI', () =>
+      DevSettings.addMenuItem('Preview Crown track UI', () =>
         openPlayerPreview('playing'),
       );
       DevSettings.addMenuItem('Preview ended sheet', () =>

@@ -265,7 +265,7 @@ export function PopularTracks({
                     style={styles.lock}
                     accessible={false}
                   />
-                  <Text style={type.overline}>PREMIUM</Text>
+                  <Text style={type.overline}>CROWN</Text>
                 </View>
               )}
             </Pressable>

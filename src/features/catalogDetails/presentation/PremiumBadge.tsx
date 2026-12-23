@@ -10,7 +10,7 @@ export function PremiumBadge() {
         style={styles.lock}
         accessible={false}
       />
-      <Text style={detailType.overline}>PREMIUM</Text>
+      <Text style={detailType.overline}>CROWN</Text>
     </View>
   );
 }

@@ -18,7 +18,7 @@ export class AudioRefused extends Error {
   constructor(readonly reason: 'premium' | 'unavailable') {
     super(
       reason === 'premium'
-        ? 'This track is available to Premium members.'
+        ? 'This track is available to Crown Members.'
         : 'This track has no audio available.',
     );
     this.name = 'AudioRefused';
