@@ -22,7 +22,6 @@ import { LocalLibraryProvider } from './src/features/library/LocalLibrary';
 import { CatalogProvider } from './src/catalog/CatalogProvider';
 import { createLiveCatalog } from './src/catalog/liveCatalog';
 import { previewCatalogSource } from './src/catalog/previewSource';
-import { HomeScreen as PlaybackPrototype } from './src/screens/HomeScreen';
 import { colors } from './src/theme';
 import { Toast, ToastProvider } from './src/components/Toast';
 import {
@@ -45,7 +44,7 @@ import {
 } from './src/features/profile/profileModel';
 
 type Entry =
-  | { screen: 'restoring' | 'prototype' }
+  | { screen: 'restoring' }
   | { screen: 'auth'; notice?: string }
   | {
       screen: 'home';
@@ -112,9 +111,6 @@ function App() {
       );
       DevSettings.addMenuItem('Preview ended sheet', () =>
         openPlayerPreview('ended'),
-      );
-      DevSettings.addMenuItem('Open playback prototype', () =>
-        setEntry({ screen: 'prototype' }),
       );
     }
   }, []);
@@ -231,7 +227,6 @@ function App() {
           </CatalogProvider>
         </ToastProvider>
       )}
-      {entry.screen === 'prototype' && <PlaybackPrototype />}
     </SafeAreaProvider>
   );
 }

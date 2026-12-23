@@ -1,6 +1,5 @@
 import { Alert } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
-import { sampleSource } from '../../data/sampleSource';
 import { replaceQueue } from '../../player/setup';
 import type { LibrarySong } from './libraryData';
 
@@ -19,7 +18,7 @@ export async function playLibrarySongs(songs: LibrarySong[], shuffle = false) {
 
   replacing = true;
   try {
-    await replaceQueue(tracks, sampleSource.name);
+    await replaceQueue(tracks);
     await TrackPlayer.play();
   } catch {
     Alert.alert(

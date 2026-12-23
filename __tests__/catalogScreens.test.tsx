@@ -25,9 +25,6 @@ jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
-jest.mock('../src/player/sessionLog', () => ({
-  sessionLog: { add: jest.fn() },
-}));
 jest.mock('../src/features/library/libraryPlayback', () => ({
   playLibrarySongs: jest.fn(),
 }));

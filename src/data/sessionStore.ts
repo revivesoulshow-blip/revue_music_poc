@@ -8,6 +8,8 @@ const SERVICE = 'com.revivesoulmusic.base44-session';
 const ACCOUNT = 'base44';
 // Builds 1–6 kept the token here in plain AsyncStorage.
 const LEGACY_TOKEN_KEY = 'rsm.base44Token.v1';
+// Test builds 1–9 kept a log of what was played.
+const LEGACY_PLAY_LOG_KEY = 'rsm.sessionLog.v1';
 
 export type MemberSnapshot = {
   id: string;
@@ -38,6 +40,7 @@ export async function clearSession() {
 }
 
 export async function loadSession(): Promise<StoredSession | null> {
+  AsyncStorage.removeItem(LEGACY_PLAY_LOG_KEY).catch(() => {});
   const saved = await Keychain.getGenericPassword({ service: SERVICE }).catch(
     () => false as const,
   );

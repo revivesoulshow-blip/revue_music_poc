@@ -7,7 +7,6 @@ import TrackPlayer, {
 } from 'react-native-track-player';
 import { sampleSource } from '../data/sampleSource';
 import type { RsmTrack } from '../data/types';
-import { sessionLog } from './sessionLog';
 
 export const PLAYER_OPTIONS: UpdateOptions = {
   capabilities: [
@@ -29,9 +28,6 @@ export const PLAYER_OPTIONS: UpdateOptions = {
 
 let ready: Promise<void> | null = null;
 
-let queueSourceName = sampleSource.name;
-export const getQueueSourceName = () => queueSourceName;
-
 // Counts queue changes, so slow work for an old queue can tell that a newer
 // one has replaced it.
 let queueVersion = 0;
@@ -49,7 +45,6 @@ export const toPlayerTrack = (t: RsmTrack) => ({
 });
 
 async function init({ empty }: SetupOptions) {
-  await sessionLog.hydrate();
   try {
     await TrackPlayer.setupPlayer({
       // Playback routes to Bluetooth A2DP and AirPlay on its own; the
@@ -77,10 +72,9 @@ async function init({ empty }: SetupOptions) {
 }
 
 // Swap the queue for tracks that have fixed audio URLs.
-export async function replaceQueue(tracks: RsmTrack[], sourceName: string) {
+export async function replaceQueue(tracks: RsmTrack[]) {
   nextQueueVersion();
   await setupPlayer({ empty: true });
-  queueSourceName = sourceName;
   await TrackPlayer.reset();
   await TrackPlayer.add(tracks.map(toPlayerTrack));
   await TrackPlayer.setRepeatMode(RepeatMode.Queue);
@@ -106,7 +100,6 @@ export async function resetPlaybackSession() {
   try {
     await TrackPlayer.reset();
     ready = null;
-    queueSourceName = sampleSource.name;
   } catch {
     await TrackPlayer.stop();
   }

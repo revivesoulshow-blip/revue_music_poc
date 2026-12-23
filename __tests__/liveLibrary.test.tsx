@@ -21,9 +21,6 @@ const mockPlaySongs = jest.fn();
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
 );
-jest.mock('../src/player/sessionLog', () => ({
-  sessionLog: { add: jest.fn(), hydrate: async () => {} },
-}));
 jest.mock('../src/features/player/CataloguePlayback', () => ({
   usePlayCatalogue: () => ({ songs: mockPlaySongs }),
   albumTracks: () => [],

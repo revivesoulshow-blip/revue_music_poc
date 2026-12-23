@@ -18,9 +18,6 @@ jest.mock(
   'react-native-safe-area-context',
   () => require('react-native-safe-area-context/jest/mock').default,
 );
-jest.mock('../src/player/sessionLog', () => ({
-  sessionLog: { add: jest.fn(), hydrate: async () => {} },
-}));
 jest.mock('../src/features/library/useTrackSong', () => ({
   useTrackSong: () => ({ favorite: false, toggle: () => {} }),
 }));

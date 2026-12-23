@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { sessionLog } from '../player/sessionLog';
+import { devLog } from '../devLog';
 import type { CatalogSource } from './catalogTypes';
 import { previewCatalogSource } from './previewSource';
 
@@ -62,7 +62,7 @@ export function useCatalog<T>(
         if (active) setState({ key, status: 'ready', data });
       })
       .catch(error => {
-        sessionLog.add('error', `Catalogue ${key} failed: ${String(error)}`);
+        devLog(`Catalogue ${key} failed: ${String(error)}`);
         if (active) setState({ key, status: 'error' });
       });
     return () => {

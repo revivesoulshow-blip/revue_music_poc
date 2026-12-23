@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { AppState } from 'react-native';
 import TrackPlayer from 'react-native-track-player';
 import { sampleSource } from '../../data/sampleSource';
 import { replaceQueue, setupPlayer } from '../../player/setup';
-import { sessionLog } from '../../player/sessionLog';
+import { devLog } from '../../devLog';
 
 // Prepares the player. Signed-in members start with an empty player; only the
 // design preview loads the sample queue.
@@ -37,11 +36,11 @@ export function useHomePlayback(live: boolean) {
             track => !tracks.some(sample => sample.audioUrl === track.url),
           )
         ) {
-          await replaceQueue(tracks, sampleSource.name);
+          await replaceQueue(tracks);
         }
         if (active) setStatus('ready');
       } catch (error) {
-        sessionLog.add('error', `Home player setup failed: ${String(error)}`);
+        devLog(`Home player setup failed: ${String(error)}`);
         if (active) setStatus('error');
       }
     }
@@ -51,19 +50,6 @@ export function useHomePlayback(live: boolean) {
       active = false;
     };
   }, [attempt, live]);
-
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', state => {
-      if (state === 'active' || state === 'background') {
-        sessionLog.add(
-          'app',
-          state === 'active' ? 'App opened' : 'App in background',
-        );
-      }
-    });
-
-    return () => subscription.remove();
-  }, []);
 
   return { status, retry };
 }

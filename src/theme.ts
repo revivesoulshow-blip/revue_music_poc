@@ -34,4 +34,3 @@ export const radius = {
   pill: 999,
 };
 
-export const spacing = (n: number) => n * 4;

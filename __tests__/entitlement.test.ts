@@ -22,9 +22,6 @@ import {
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
 );
-jest.mock('../src/player/sessionLog', () => ({
-  sessionLog: { add: jest.fn(), hydrate: async () => {} },
-}));
 
 const fake = Player as unknown as {
   __reset: () => void;

@@ -1,6 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FEATURES } from '../config';
-import { sessionLog } from '../player/sessionLog';
 import {
   Base44HttpError,
   Base44NetworkError,
@@ -49,8 +48,7 @@ export async function deleteAccount() {
   throw new AccountNotDeleted(explain(undefined));
 }
 
-// What this phone remembers about what the member searched for and played.
+// What this phone remembers about what the member searched for.
 export async function forgetMemberOnPhone() {
-  sessionLog.reset();
   await AsyncStorage.removeItem('rsm.search.recents.v1');
 }
