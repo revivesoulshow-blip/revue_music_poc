@@ -8,20 +8,27 @@ import {
   getSignedAudio,
   recordStream,
 } from '../data/signedAudio';
-import { crownEndsAt, currentAccess } from '../data/membership';
+import { currentSession } from '../data/base44Source';
+import {
+  crownEndsAt,
+  currentAccess,
+  onAccessChanged,
+} from '../data/membership';
 import { recordPlay } from '../data/memberLibrary';
 import { findSimilar, isAutoplayOn } from './autoplay';
+import { withQueue } from './queueLock';
 import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
 
 // Plays the live catalogue. The native queue holds every track, but a track
 // only gets its audio link when it starts, or shortly before when playback
 // runs on into it: the links last ten minutes and belong to one track each
-import { withQueue } from './queueLock';
 // (handoff 04). Until then it has a placeholder address that cannot load.
 
 export type CatalogueTrack = {
   id: string;
   title: string;
+  // The title as RSM stores it, when the app shows it differently.
+  storedTitle?: string;
   artist: string;
   album?: string;
   artworkUrl?: string;
@@ -55,6 +62,7 @@ const unresolved = (track: CatalogueTrack): Track => ({
   catalogueId: track.id,
   url: `https://unresolved.invalid/${track.id}`,
   title: track.title,
+  storedTitle: track.storedTitle,
   artist: track.artist,
   album: track.album,
   artwork: track.artworkUrl,
@@ -70,6 +78,7 @@ export function queueCopy(track: Track): Track {
   return unresolved({
     id: String(track.catalogueId),
     title: track.title ?? '',
+    storedTitle: track.storedTitle,
     artist: track.artist ?? '',
     album: track.album,
     artworkUrl: track.artwork,
@@ -113,14 +122,30 @@ const notifySkipped = (track: Track, error: AudioRefused) =>
 // --- Links ------------------------------------------------------------------
 
 // Remember refusals for a while, so moving back and forth in a queue does not
-// keep asking for a track the server has already refused.
-const refusals = new Map<string, { at: number; error: AudioRefused }>();
+// keep asking for a track the server has already refused. A refusal counts only
+// for the member who got it, and one for Crown only until Crown is confirmed.
+const refusals = new Map<
+  string,
+  { at: number; session: object; error: AudioRefused }
+>();
+
+onAccessChanged(() => {
+  if (currentAccess() !== 'crown') return;
+  for (const [key, { error }] of refusals)
+    if (error.reason === 'premium') refusals.delete(key);
+});
 
 async function resolve(track: Track): Promise<Track> {
   const id = String(track.catalogueId);
   const key = `${id}/${currentAccess()}`;
   const refused = refusals.get(key);
-  if (refused && Date.now() - refused.at < REFUSAL_MS) throw refused.error;
+  const session = currentSession();
+  if (
+    refused &&
+    refused.session === session &&
+    Date.now() - refused.at < REFUSAL_MS
+  )
+    throw refused.error;
   const crownUntil = crownEndsAt();
   try {
     const audio = await getSignedAudio(id, track.premium === true);
@@ -135,7 +160,7 @@ async function resolve(track: Track): Promise<Track> {
     };
   } catch (error) {
     if (error instanceof AudioRefused)
-      refusals.set(key, { at: Date.now(), error });
+      refusals.set(key, { at: Date.now(), session, error });
     throw error;
   }
 }
@@ -215,6 +240,24 @@ async function waitingIndex(track: Track) {
     : index;
 }
 
+const replaceInQueue = (track: Track) =>
+  withQueue(async () => {
+    const index = await waitingIndex(track);
+    if (index === undefined) return;
+    // Added before the old copy goes: iOS loses its place when a track is put
+    // in front of the only one in the queue.
+    await TrackPlayer.add(track, index);
+    await TrackPlayer.remove([index + 1]);
+  });
+
+const removeFromQueue = (track: Track) =>
+  withQueue(async () => {
+    const index = await waitingIndex(track);
+    if (index === undefined) return false;
+    await TrackPlayer.remove([index]);
+    return true;
+  });
+
 // Makes the next (or previous) track playable and drops tracks the member
 // cannot play on the way. Returns false when nothing is left to play there.
 let preparing: Promise<boolean> | null = null;
@@ -240,24 +283,6 @@ async function prepare(step: 1 | -1): Promise<boolean> {
     if (!isCatalogueTrack(next.track) || !isStale(next.track)) return true;
     try {
       const fresh = await resolve(next.track);
-const replaceInQueue = (track: Track) =>
-  withQueue(async () => {
-    const index = await waitingIndex(track);
-    if (index === undefined) return;
-    // Added before the old copy goes: iOS loses its place when a track is put
-    // in front of the only one in the queue.
-    await TrackPlayer.add(track, index);
-    await TrackPlayer.remove([index + 1]);
-  });
-
-const removeFromQueue = (track: Track) =>
-  withQueue(async () => {
-    const index = await waitingIndex(track);
-    if (index === undefined) return false;
-    await TrackPlayer.remove([index]);
-    return true;
-  });
-
       if (fresh.autoplay && fresh.isPreview) throw new AudioRefused('premium');
       if (version !== currentQueueVersion()) return false;
       await replaceInQueue(fresh);
@@ -346,8 +371,28 @@ function forgetPlayback() {
   lastRecovery = undefined;
 }
 
+// Where the member is in the active track, including a seek made while paused.
+async function activePosition(track: Track) {
+  // The player may still report the position of the track before.
+  if (!track.resolved) return 0;
+  const [{ position }, { state }] = await Promise.all([
+    TrackPlayer.getProgress(),
+    TrackPlayer.getPlaybackState(),
+  ]);
+  if (
+    position > 0 ||
+    state === State.Paused ||
+    state === State.Ready ||
+    state === State.Playing ||
+    state === State.Buffering
+  )
+    return position;
+  // After an error the player has lost its place.
+  return lastPosition && lastPosition.id === track.id ? lastPosition.at : 0;
+}
+
 // Loads the active track again with a new link and continues where it was.
-async function reloadActive(play: boolean) {
+async function reloadActive(play: boolean, fromStart = false) {
   const track = await TrackPlayer.getActiveTrack();
   if (!isCatalogueTrack(track)) return false;
   const version = currentQueueVersion();
@@ -357,9 +402,20 @@ async function reloadActive(play: boolean) {
     (await TrackPlayer.getActiveTrack())?.id !== track.id
   )
     return false;
-  const position =
-    lastPosition && lastPosition.id === track.id ? lastPosition.at : 0;
+  const wasPreview = track.isPreview === true;
+  let position = fromStart ? 0 : await activePosition(track);
+  // A place in the full song means nothing in its preview, and the other way
+  // round.
+  if (
+    fresh.isPreview !== wasPreview ||
+    (fresh.isPreview && position >= Number(fresh.previewSeconds) - 1)
+  )
+    position = 0;
   await TrackPlayer.load(fresh);
+  lastPosition = { id: String(track.id), at: position };
+  // Only the preview has played so far, so the full song is still to be
+  // credited.
+  if (track.resolved && wasPreview && !fresh.isPreview) recordedId = '';
   if (position > 1) await TrackPlayer.seekTo(position);
   if (play) await TrackPlayer.play();
   return true;
@@ -383,7 +439,7 @@ export async function resume() {
     // Playing a finished track again is a new play.
     recordedId = '';
     lastPosition = undefined;
-    if (isStale(track)) await reloadActive(true);
+    if (isStale(track)) await reloadActive(true, true);
     else {
       await TrackPlayer.seekTo(0);
       await TrackPlayer.play();
@@ -520,7 +576,7 @@ export async function onPlaying(position: number, duration: number) {
       recordStream(String(track.catalogueId));
       recordPlay({
         id: String(track.catalogueId),
-        title: track.title ?? '',
+        title: track.storedTitle ?? track.title ?? '',
         artist: track.artist ?? '',
         artworkUrl: track.artwork,
       });

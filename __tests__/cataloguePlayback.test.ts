@@ -13,6 +13,7 @@ import {
   resume,
 } from '../src/player/cataloguePlayback';
 import { skip } from '../src/player/controls';
+import { withQueue } from '../src/player/queueLock';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest'),
@@ -368,4 +369,123 @@ it('keeps the album and artist of a track through the queue', async () => {
     albumId: 'al-1',
     artistId: 'ar-1',
   });
+});
+
+const fullLink = () =>
+  json(200, {
+    url: `https://audio.test/full-${++links}`,
+    is_signed: true,
+    is_preview: false,
+  });
+
+it('keeps a seek made while paused when the link is renewed', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(60, 300);
+  player().playWhenReady = false;
+  player().state = Player.State.Paused;
+  player().progress = { position: 180, duration: 300, buffered: 200 };
+  now += 10 * 60_000;
+  await resume();
+  expect(player().seeks).toEqual([180]);
+});
+
+it('uses the last known position when the player lost its place', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(60, 300);
+  player().state = Player.State.Error;
+  await recoverPlayback();
+  expect(player().seeks).toEqual([60]);
+});
+
+it('starts a preview from the beginning after the full song', async () => {
+  await signIn(true);
+  await playCatalogue([track('a', true)]);
+  await onPlaying(120, 300);
+  player().state = Player.State.Paused;
+  player().progress = { position: 120, duration: 300, buffered: 130 };
+  await signIn(false);
+  answers[id('a')] = preview;
+  await resume();
+  expect(player().queue[0].isPreview).toBe(true);
+  expect(player().seeks).toEqual([]);
+});
+
+it('credits the full song once after its preview', async () => {
+  answers[id('a')] = preview;
+  await playCatalogue([track('a', true)]);
+  await onPlaying(10, 30);
+  expect(named('recordArtistStream')).toHaveLength(0);
+
+  await signIn(true);
+  answers[id('a')] = fullLink;
+  player().state = Player.State.Paused;
+  player().progress = { position: 10, duration: 30, buffered: 12 };
+  now += 10 * 60_000;
+  await resume();
+  await onPlaying(1, 300);
+  await onPlaying(2, 300);
+  expect(named('recordArtistStream')).toHaveLength(1);
+  expect(player().seeks).toEqual([]);
+});
+
+it('asks again for a refused track when another member signs in', async () => {
+  await signIn(true);
+  answers[id('a')] = refused;
+  await expect(playCatalogue([track('a', true)], { start: 0 })).rejects.toThrow(
+    AudioRefused,
+  );
+  await signOutBase44();
+  await signIn(true);
+  answers[id('a')] = fullLink;
+  expect(await playCatalogue([track('a', true)], { start: 0 })).toBe(true);
+});
+
+it('asks again for a refused track once Crown is confirmed', async () => {
+  await signIn(true);
+  answers[id('a')] = refused;
+  await expect(playCatalogue([track('a', true)], { start: 0 })).rejects.toThrow(
+    AudioRefused,
+  );
+  fetchMock.mockImplementationOnce(async () =>
+    json(200, { entitlement: { full_track_playback: true } }),
+  );
+  await new Promise<void>(done => setImmediate(() => done()));
+  await refreshMembership();
+  answers[id('a')] = fullLink;
+  expect(await playCatalogue([track('a', true)], { start: 0 })).toBe(true);
+});
+
+it('finishes swapping in a new link before the queue is reordered', async () => {
+  await playCatalogue([track('a'), track('b'), track('c'), track('d')]);
+  // The member moves the last song up right after the fresh copy went in and
+  // before the old one is taken out.
+  const add = Player.default.add;
+  let move: Promise<unknown> = Promise.resolve();
+  const spy = jest
+    .spyOn(Player.default, 'add')
+    .mockImplementationOnce(async (...args: unknown[]) => {
+      await (add as (...all: unknown[]) => Promise<unknown>)(...args);
+      move = withQueue(async () => {
+        const from = player().queue.length - 1;
+        await Player.default.move(from, 1);
+      });
+      await new Promise<void>(done => setImmediate(() => done()));
+    });
+  await onPlaying(190, 200);
+  await move;
+  spy.mockRestore();
+
+  expect(ids()).toEqual([id('a'), id('d'), id('b'), id('c')]);
+  expect(player().queue[2].resolved).toBe(true);
+});
+
+it('saves the title as RSM stores it in listening history', async () => {
+  await signIn(false, 'listener@example.com');
+  const heard: string[] = [];
+  const stop = onPlayRecorded(play => heard.push(play.track.title));
+  await playCatalogue([{ ...track('Praise'), storedTitle: '03 - Praise' }]);
+  await onPlaying(1, 200);
+  stop();
+  expect(player().queue[0].title).toBe('Praise');
+  expect(heard).toEqual(['03 - Praise']);
 });
