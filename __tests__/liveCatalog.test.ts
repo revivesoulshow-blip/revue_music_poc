@@ -51,6 +51,32 @@ describe('Base44 catalogue mapping', () => {
     expect(mapTrack({ id: 't2', is_premium_only: true }).premium).toBe(true);
   });
 
+  it.each([
+    ['03 - Praise', 'Praise'],
+    ['3. Praise', 'Praise'],
+    ['01 Grace', 'Grace'],
+    ['7 Days', '7 Days'],
+    ['24-7 Praise', '24-7 Praise'],
+    ['40 Days and 40 Nights', '40 Days and 40 Nights'],
+    ['1.5 Degrees', '1.5 Degrees'],
+    ['1999', '1999'],
+  ])('shows “%s” as “%s”', (stored, shown) => {
+    expect(displayTitle(stored)).toBe(shown);
+  });
+
+  it('reads bare numbers as track numbers only in a numbered album', () => {
+    const order = (titles: string[]) =>
+      orderAlbumTracks(titles.map(title => ({ title }))).map(
+        track => track.title,
+      );
+    expect(order(['10 Rise', '02 Gather', '01 Grace'])).toEqual([
+      '01 Grace',
+      '02 Gather',
+      '10 Rise',
+    ]);
+    expect(order(['40 Days', 'Opening'])).toEqual(['40 Days', 'Opening']);
+  });
+
   it('ignores artist names stored in artist_id', () => {
     expect(artistIdOf({ artist_id: 'YAHRA', artist_name: 'YAHRA' })).toBe(
       undefined,
@@ -290,7 +316,13 @@ describe('live catalogue', () => {
       id: 'al-1',
     });
     expect(album?.tracks).toEqual([
-      { id: 'tr-1', title: 'Gather', duration: '', premium: true },
+      {
+        id: 'tr-1',
+        title: 'Gather',
+        storedTitle: '01 - Gather',
+        duration: '',
+        premium: true,
+      },
     ]);
   });
 

@@ -498,3 +498,24 @@ it('offers a retry when the library cannot load', async () => {
   expect(shown(view)).toContain('Sunday');
   act(() => view.unmount());
 });
+
+it('favorites a song under its stored title but shows the clean one', async () => {
+  const store = createLiveLibrary({ tracks: async () => [], onError() {} });
+  await store.load();
+  await store.toggleSong(
+    coverToSong({
+      id: 'numbered',
+      title: 'Praise',
+      storedTitle: '03 - Praise',
+      subtitle: 'ASA',
+    })!,
+  );
+  const saved = calls.find(
+    call => call.method === 'POST' && call.path === 'entities/Like',
+  );
+  expect(saved?.body?.track_title).toBe('03 - Praise');
+
+  const reopened = createLiveLibrary({ tracks: async () => [], onError() {} });
+  await reopened.load();
+  expect(reopened.getState().findSongs(['numbered'])[0].title).toBe('Praise');
+});

@@ -14,6 +14,8 @@ import type { RsmTrack } from '../../data/types';
 export type LibrarySong = {
   id: string;
   title: string;
+  // The title as RSM stores it, when the app shows it differently.
+  storedTitle?: string;
   artist: string;
   artwork: ImageSourcePropType;
   sample?: RsmTrack;

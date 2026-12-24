@@ -13,14 +13,26 @@ const text = (value: unknown) =>
   typeof value === 'string' && value.trim() ? value.trim() : undefined;
 
 // Some titles carry a track-number prefix such as "03 - Praise" or "3. Praise"
-// (handoff B12). Strip it for display only.
-const NUMBER_PREFIX = /^(\d{1,3})\s*(?:[.\-–—)]|\s)\s*(?=\S)/;
+// (handoff B12). Strip it for display only, and only where it is clearly a track
+// number: "7 Days", "24-7 Praise" and "1.5 Degrees" are real titles.
+const NUMBER_PREFIX =
+  /^(?:(\d{1,3})(?:[.)]\s*(?=[^\d\s])|\s*[-–—]\s+(?=\S))|(0\d)\s+(?=\S))/;
 
 export function displayTitle(value: unknown, fallback = 'Untitled') {
   const title = text(value);
   if (!title) return fallback;
   const stripped = title.replace(NUMBER_PREFIX, '').trim();
   return stripped || title;
+}
+
+// The title to show, with the stored one when they differ. What the app writes
+// to RSM's records keeps the stored title.
+export function titlesOf(value: unknown) {
+  const title = displayTitle(value);
+  const stored = text(value);
+  return stored && stored !== title
+    ? { title, storedTitle: stored }
+    : { title };
 }
 
 // Public CDN URLs, no signing needed. Missing artwork gets a neutral cover.
@@ -35,7 +47,7 @@ export function artworkFrom(...values: unknown[]): ImageSourcePropType {
 export function mapTrack(record: Record_): TrackCover {
   return {
     id: String(record.id),
-    title: displayTitle(record.title),
+    ...titlesOf(record.title),
     subtitle: text(record.artist_name) ?? 'Revive Soul Music',
     artwork: artworkFrom(record.cover_image_url),
     premium: record.is_premium_only === true,
@@ -109,16 +121,28 @@ export function mapGenre(record: Record_): GenreTile {
 
 const prefixNumber = (title: unknown) => {
   const match = text(title)?.match(NUMBER_PREFIX);
-  return match ? Number(match[1]) : undefined;
+  return match ? Number(match[1] ?? match[2]) : undefined;
+};
+const leadingNumber = (title: unknown) => {
+  const match = text(title)?.match(/^\d{1,3}(?=\s)/);
+  return match ? Number(match[0]) : undefined;
 };
 
 // Album order: track_number, else the title's numeric prefix, else the order
 // the server returned (handoff 03, section 3).
 export function orderAlbumTracks<T extends Record_>(records: T[]): T[] {
-  const position = (record: T) =>
+  const numbered = (record: T) =>
     typeof record.track_number === 'number'
       ? record.track_number
-      : prefixNumber(record.title) ?? Number.MAX_SAFE_INTEGER;
+      : prefixNumber(record.title);
+  // "10 Praise" is a track number only when the whole album is numbered.
+  const allNumbered = records.every(
+    record => (numbered(record) ?? leadingNumber(record.title)) !== undefined,
+  );
+  const position = (record: T) =>
+    numbered(record) ??
+    (allNumbered ? leadingNumber(record.title) : undefined) ??
+    Number.MAX_SAFE_INTEGER;
   return records
     .map((record, index) => ({ record, index }))
     .sort(
@@ -147,7 +171,7 @@ export function albumWithTracks(
     ...album,
     tracks: ordered.map(track => ({
       id: String(track.id),
-      title: displayTitle(track.title),
+      ...titlesOf(track.title),
       duration: formatDuration(track.duration_seconds),
       premium: track.is_premium_only === true,
     })),

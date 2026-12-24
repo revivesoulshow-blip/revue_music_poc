@@ -10,6 +10,7 @@ export function useTrackSong(track?: Track) {
       ? library.songFor({
           id: track.catalogueId,
           title: track.title ?? '',
+          storedTitle: track.storedTitle,
           subtitle: track.artist ?? '',
           artwork: track.artwork ? { uri: track.artwork } : undefined,
         })

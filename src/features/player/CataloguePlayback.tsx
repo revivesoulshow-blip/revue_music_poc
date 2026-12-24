@@ -56,6 +56,7 @@ export const albumTracks = (album: AlbumDetail): TrackCover[] =>
   (album.tracks ?? []).map(track => ({
     id: track.id,
     title: track.title,
+    storedTitle: track.storedTitle,
     subtitle: album.subtitle,
     artwork: album.artwork,
     premium: track.premium,
@@ -71,6 +72,7 @@ function toPlayable(cover: TrackCover): CatalogueTrack[] {
     {
       id: cover.id,
       title: cover.title,
+      storedTitle: cover.storedTitle,
       artist: cover.subtitle,
       album: cover.albumTitle,
       artworkUrl:

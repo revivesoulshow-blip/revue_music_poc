@@ -13,6 +13,7 @@ import {
 
 export type MemberTrack = {
   id: string;
+  // As RSM stores it, which can include a track number.
   title: string;
   artist: string;
   artworkUrl?: string;

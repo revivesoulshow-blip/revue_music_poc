@@ -1,5 +1,5 @@
 import type { TrackCover } from '../../catalog/catalogTypes';
-import { artworkFrom } from '../../catalog/base44Mapping';
+import { artworkFrom, titlesOf } from '../../catalog/base44Mapping';
 import * as server from '../../data/memberLibrary';
 import type { MemberTrack } from '../../data/memberLibrary';
 import type { LibrarySong, LocalLibrary } from './libraryData';
@@ -30,7 +30,7 @@ const empty: LocalLibrary = {
 
 const toSong = (track: MemberTrack): LibrarySong => ({
   id: track.id,
-  title: track.title,
+  ...titlesOf(track.title),
   artist: track.artist,
   artwork: artworkFrom(track.artworkUrl),
 });
@@ -38,6 +38,7 @@ const toSong = (track: MemberTrack): LibrarySong => ({
 export const coverToSong = (cover: {
   id?: string;
   title: string;
+  storedTitle?: string;
   subtitle: string;
   artwork?: TrackCover['artwork'];
 }): LibrarySong | undefined =>
@@ -45,6 +46,7 @@ export const coverToSong = (cover: {
     ? {
         id: cover.id,
         title: cover.title,
+        ...(cover.storedTitle ? { storedTitle: cover.storedTitle } : {}),
         artist: cover.subtitle,
         artwork: cover.artwork ?? artworkFrom(),
       }
@@ -56,7 +58,7 @@ function toMemberTrack(song: LibrarySong): MemberTrack {
     typeof artwork === 'object' && 'uri' in artwork ? artwork.uri : undefined;
   return {
     id: song.id,
-    title: song.title,
+    title: song.storedTitle ?? song.title,
     artist: song.artist,
     artworkUrl: uri && /^https?:/i.test(uri) ? uri : undefined,
   };

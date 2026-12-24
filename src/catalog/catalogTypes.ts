@@ -7,6 +7,8 @@ import type { ImageSourcePropType } from 'react-native';
 export type Cover = {
   id?: string;
   title: string;
+  // The title as RSM stores it, when the app shows it differently.
+  storedTitle?: string;
   subtitle: string;
   artwork: ImageSourcePropType;
 };
@@ -40,6 +42,7 @@ export type GenreRef = { title: string; id?: string };
 type DurationTrack = {
   id?: string;
   title: string;
+  storedTitle?: string;
   duration: string;
   premium?: boolean;
 };
