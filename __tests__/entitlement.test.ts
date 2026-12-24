@@ -114,13 +114,14 @@ describe('who has Crown', () => {
     expect(currentAccess()).toBe('free');
   });
 
-  it.each([true, false])(
-    'uses the member record (%s) only while the entitlement is missing',
-    async premium => {
-      recordSaysPremium = premium;
-      status = () => json(200, { plan: 'premium', isPremium: true });
+  it.each([undefined, null])(
+    'treats a missing entitlement (%s) as Free, whatever is_premium says',
+    async entitlement => {
+      recordSaysPremium = true;
+      status = () =>
+        json(200, { plan: 'premium', isPremium: true, entitlement });
       await refreshMembership();
-      expect(currentAccess()).toBe(premium ? 'crown' : 'free');
+      expect(currentAccess()).toBe('free');
     },
   );
 

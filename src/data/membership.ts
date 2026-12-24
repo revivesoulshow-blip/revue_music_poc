@@ -1,4 +1,4 @@
-import { currentSession, fetchMe, invokeBase44Function } from './base44Source';
+import { currentSession, invokeBase44Function } from './base44Source';
 import { parseServerDate } from './memberLibrary';
 
 // What the member may play, and the billing message to show them. Both come
@@ -15,8 +15,6 @@ export type Access = 'crown' | 'free' | 'unknown';
 type SubscriptionStatus = {
   resolution?: unknown;
   billingUnverified?: unknown;
-  providerManaged?: unknown;
-  message?: unknown;
   entitlement?: {
     full_track_playback?: unknown;
     designation_readable?: unknown;
@@ -24,11 +22,7 @@ type SubscriptionStatus = {
   } | null;
 };
 
-export type BillingNotice = {
-  message: string;
-  // Billing could not be confirmed, so the member may need RSM's help.
-  contactSupport: boolean;
-};
+export type BillingNotice = { message: string };
 
 type Known = { access: Access; until?: number; session: object };
 
@@ -77,16 +71,15 @@ function watchExpiry(current: Known) {
   }, Math.min(Math.max(left, 0), MAX_TIMER_MS));
 }
 
-async function readAccess(
-  status: SubscriptionStatus,
-): Promise<{ access: Access; until?: number }> {
+function readAccess(status: SubscriptionStatus): {
+  access: Access;
+  until?: number;
+} {
   const { entitlement } = status;
-  // RSM's backend does not send the entitlement yet. Only then does the member
-  // record decide, read fresh from the server.
+  // Until RSM publishes the entitlement, a missing one means Free. is_premium
+  // is never a substitute for it (their message of 24 December 2026).
   if (entitlement === undefined || entitlement === null)
-    return {
-      access: (await fetchMe()).is_premium === true ? 'crown' : 'free',
-    };
+    return { access: 'free' };
   if (entitlement.full_track_playback === true) {
     if (entitlement.crown_expires_at == null) return { access: 'crown' };
     const until = parseServerDate(entitlement.crown_expires_at);
@@ -113,7 +106,7 @@ export function refreshMembership(): Promise<BillingNotice | undefined> {
       const status = await invokeBase44Function<SubscriptionStatus>(
         'getSubscriptionStatus',
       );
-      const access = await readAccess(status);
+      const access = readAccess(status);
       if (session === currentSession()) setAccess({ ...access, session });
       return billingNotice(status);
     } catch (error) {
@@ -137,26 +130,18 @@ export function crownRefused() {
   refreshMembership().catch(() => {});
 }
 
-// The app shows no prices, renewal dates or cancel controls. The only billing
-// information taken is the message RSM wants members to see when billing could
-// not be confirmed or is handled by an app store.
+// The app shows no prices, renewal dates or cancel controls, and never the
+// server's own billing text, which RSM has not approved for mobile (decision
+// D8). These are RSM's approved words.
 function billingNotice(status: SubscriptionStatus): BillingNotice | undefined {
   const unconfirmed =
     status.billingUnverified === true ||
     status.resolution === 'manual' ||
     status.resolution === 'unverifiable';
-  const storeManaged =
-    status.providerManaged === true || status.resolution === 'provider_managed';
-  if (!unconfirmed && !storeManaged) return undefined;
-
-  const message =
-    typeof status.message === 'string' ? status.message.trim() : '';
-  return {
-    message:
-      message ||
-      (unconfirmed
-        ? 'We couldn’t confirm your billing details.'
-        : 'Your membership is managed by the app store you joined through.'),
-    contactSupport: unconfirmed,
-  };
+  return unconfirmed
+    ? {
+        message:
+          'We were unable to verify your membership. Please contact support for assistance.',
+      }
+    : undefined;
 }

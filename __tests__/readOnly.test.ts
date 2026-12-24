@@ -56,7 +56,6 @@ it('still signs in, reads and shows billing status', async () => {
     'GET /entities/User/me',
     'GET /entities/Track',
     'POST /functions/getSubscriptionStatus',
-    'GET /entities/User/me',
   ]);
 });
 

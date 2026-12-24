@@ -383,11 +383,6 @@ export function MembershipPage({
         {billing && (
           <View accessibilityLiveRegion="polite" style={styles.billing}>
             <Text style={profileType.body}>{billing.message}</Text>
-            {billing.contactSupport && (
-              <Text style={profileType.caption}>
-                For help with your billing, contact Revive Soul Music support.
-              </Text>
-            )}
           </View>
         )}
         {premium ? (
@@ -414,7 +409,7 @@ export function MembershipPage({
           <Text style={profileType.body}>
             {membership === 'standard'
               ? 'Crown Member tracks show a lock.'
-              : 'We couldn’t confirm your membership. Pull down to check again.'}
+              : 'We were unable to verify your membership. Pull down to check again.'}
           </Text>
         )}
       </View>

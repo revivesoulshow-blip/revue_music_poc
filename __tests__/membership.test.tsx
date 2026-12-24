@@ -53,24 +53,27 @@ afterEach(signOutBase44);
 afterAll(() => fetchMock.mockRestore());
 
 describe('the billing message', () => {
+  const raw = 'Update your card at https://example.test for $6.49.';
+
   it.each([
-    ['verified billing', { resolution: 'linked', currentPeriodEnd: '2027' }],
-    ['no billing', { resolution: 'none', status: 'unknown', message: 'None.' }],
-  ])('is left out for %s', async (_, answer) => {
-    status = answer;
+    { resolution: 'linked', currentPeriodEnd: '2027' },
+    { resolution: 'none', status: 'unknown' },
+    { resolution: 'provider_managed', providerManaged: true },
+    { resolution: 'something new' },
+  ])('is left out for %j', async answer => {
+    status = { ...answer, message: raw };
     expect(await refreshMembership()).toBeUndefined();
   });
 
   it.each([
-    [{ resolution: 'manual' }, true],
-    [{ resolution: 'unverifiable' }, true],
-    [{ resolution: 'recovered', billingUnverified: true }, true],
-    [{ resolution: 'provider_managed', providerManaged: true }, false],
-  ])('is shown word for word for %j', async (answer, contactSupport) => {
-    status = { ...answer, message: 'RSM’s own words.' };
+    { resolution: 'manual' },
+    { resolution: 'unverifiable' },
+    { resolution: 'recovered', billingUnverified: true },
+  ])('uses RSM’s approved words, never the server’s, for %j', async answer => {
+    status = { ...answer, message: raw };
     expect(await refreshMembership()).toEqual({
-      message: 'RSM’s own words.',
-      contactSupport,
+      message:
+        'We were unable to verify your membership. Please contact support for assistance.',
     });
   });
 });
@@ -126,7 +129,7 @@ describe('the membership page', () => {
     expect(words()).not.toContain('Renews soon.');
   });
 
-  it('keeps Premium from the member record when billing is unconfirmed', async () => {
+  it('keeps the status and shows no server text when billing is unconfirmed', async () => {
     status = {
       plan: 'free',
       isPremium: false,
@@ -135,8 +138,8 @@ describe('the membership page', () => {
     };
     await render({ onRefreshMember: async () => {} });
     expect(words()).toContain('● Active');
-    expect(words()).toContain('We are checking.');
-    expect(words()).toContain('contact Revive Soul Music support');
+    expect(words()).not.toContain('We are checking.');
+    expect(words()).toContain('Please contact support for assistance.');
   });
 
   it('says so when pulling to refresh fails, and keeps the status', async () => {
