@@ -2,10 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Alert, Text } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { FEATURES } from '../src/config';
-import {
-  deleteAccount,
-  forgetMemberOnPhone,
-} from '../src/data/accountDeletion';
+import { deleteAccount } from '../src/data/accountDeletion';
 import { signInBase44, signOutBase44 } from '../src/data/base44Source';
 import { DeleteAccountSheet } from '../src/features/profile/presentation/DeleteAccountSheet';
 
@@ -92,9 +89,9 @@ describe('the request', () => {
   });
 });
 
-it('forgets recent searches on this phone', async () => {
+it('forgets recent searches when the member signs out', async () => {
   await AsyncStorage.setItem('rsm.search.recents.v1', '["ahava"]');
-  await forgetMemberOnPhone();
+  await signOutBase44();
   expect(await AsyncStorage.getItem('rsm.search.recents.v1')).toBeNull();
 });
 
@@ -166,15 +163,10 @@ describe('the sheet', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('covers every point RSM requires', async () => {
+  it('shows the wording RSM approved, word for word', async () => {
     await open(async () => {});
-    for (const point of [
-      'we cancel it first',
-      'Future billing stops',
-      'aren’t refunded',
-      'financial and audit records',
-      'can’t be undone',
-    ])
-      expect(words()).toContain(point);
+    expect(words()).toContain(
+      'Deleting your account ends your access immediately and removes your playlists, favorites and listening history. If you have an active subscription, it will be cancelled first. Deleting your account does not automatically issue a refund. Certain records may be retained as required by law. This action cannot be undone.',
+    );
   });
 });

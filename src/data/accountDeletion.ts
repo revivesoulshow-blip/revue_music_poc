@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { FEATURES } from '../config';
 import {
   Base44HttpError,
@@ -46,9 +45,4 @@ export async function deleteAccount() {
     throw new AccountNotDeleted(explain(error));
   }
   throw new AccountNotDeleted(explain(undefined));
-}
-
-// What this phone remembers about what the member searched for.
-export async function forgetMemberOnPhone() {
-  await AsyncStorage.removeItem('rsm.search.recents.v1');
 }

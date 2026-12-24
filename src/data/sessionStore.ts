@@ -11,6 +11,9 @@ const LEGACY_TOKEN_KEY = 'rsm.base44Token.v1';
 // Test builds 1–9 kept a log of what was played.
 const LEGACY_PLAY_LOG_KEY = 'rsm.sessionLog.v1';
 
+// What the member searched for. It is personal, so it goes with the session.
+export const RECENT_SEARCHES_KEY = 'rsm.search.recents.v1';
+
 export type MemberSnapshot = {
   id: string;
   email?: string;
@@ -32,10 +35,12 @@ export async function saveSession(session: StoredSession) {
   await Keychain.setGenericPassword(ACCOUNT, JSON.stringify(session), options);
 }
 
+// Everything about the member that this phone keeps.
 export async function clearSession() {
   await Promise.all([
     Keychain.resetGenericPassword({ service: SERVICE }).catch(() => false),
     AsyncStorage.removeItem(LEGACY_TOKEN_KEY).catch(() => {}),
+    AsyncStorage.removeItem(RECENT_SEARCHES_KEY).catch(() => {}),
   ]);
 }
 

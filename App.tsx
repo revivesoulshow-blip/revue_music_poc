@@ -29,7 +29,7 @@ import {
   onSessionExpired,
   signOutBase44,
 } from './src/data/base44Source';
-import { deleteAccount, forgetMemberOnPhone } from './src/data/accountDeletion';
+import { deleteAccount } from './src/data/accountDeletion';
 import { FEATURES } from './src/config';
 import {
   currentAccess,
@@ -180,7 +180,6 @@ function App() {
   async function removeAccount() {
     await deleteAccount();
     await Promise.allSettled([signOutBase44(), resetPlaybackSession()]);
-    await forgetMemberOnPhone().catch(() => {});
     setEntry({ screen: 'auth', notice: 'Your account has been deleted.' });
   }
 

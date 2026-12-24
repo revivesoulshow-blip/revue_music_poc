@@ -9,17 +9,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { colors, radius } from '../../../theme';
+import { colors } from '../../../theme';
 import { ProfileButton, profileType } from './ProfileParts';
 
-// Covers the points RSM requires (decision D3). RSM's own approved text replaces
-// this once they send it. Shown to everyone: a Free member can still have a
-// subscription that is being billed.
-const NOTES = [
-  'If you have an active subscription, we cancel it first. Future billing stops, and paid days left in the current period aren’t refunded.',
-  'If your subscription can’t be cancelled, your account won’t be deleted.',
-  'We keep the financial and audit records we need to retain, such as purchases and subscription history.',
-];
+// RSM's approved wording, word for word (their message of 24 December 2026,
+// decision D3). Don't edit it without their approval.
+export const DELETION_WORDING =
+  'Deleting your account ends your access immediately and removes your playlists, favorites and listening history. If you have an active subscription, it will be cancelled first. Deleting your account does not automatically issue a refund. Certain records may be retained as required by law. This action cannot be undone.';
 
 // The first of two confirmations. The second is the system alert, so a stray
 // tap can't delete an account.
@@ -102,17 +98,8 @@ export function DeleteAccountSheet({
               Delete your account?
             </Text>
             <Text style={[profileType.body, profileType.muted, styles.center]}>
-              Deleting your account ends your access immediately and removes
-              your playlists, favorites and listening history. This can’t be
-              undone.
+              {DELETION_WORDING}
             </Text>
-            <View style={styles.note}>
-              {NOTES.map(note => (
-                <Text key={note} style={profileType.caption}>
-                  {note}
-                </Text>
-              ))}
-            </View>
           </ScrollView>
           {!!problem && (
             <Text
@@ -182,13 +169,6 @@ const styles = StyleSheet.create({
   center: { textAlign: 'center' },
   scroll: { flexGrow: 0, flexShrink: 1 },
   details: { gap: 8 },
-  note: {
-    padding: 12,
-    gap: 8,
-    marginTop: 6,
-    backgroundColor: colors.elevated,
-    borderRadius: radius.lg,
-  },
   problem: { color: colors.danger, marginTop: 6 },
   actions: { gap: 10, marginTop: 16, marginBottom: 8 },
 });
