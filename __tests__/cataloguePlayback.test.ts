@@ -158,6 +158,21 @@ it('records one stream per full play, not on resume or seek', async () => {
   ]);
 });
 
+it('counts a song on Repeat One once, however often it repeats', async () => {
+  await playCatalogue([track('a'), track('b')]);
+  await onPlaying(1, 200);
+  player().repeat = Player.RepeatMode.Track;
+  for (let repeat = 0; repeat < 5; repeat++) {
+    await onPlaying(199, 200);
+    await onPlaying(0.5, 200);
+    // The link runs out during a long sequence and is renewed.
+    now += 10 * 60_000;
+    await recoverPlayback();
+    await onPlaying(1, 200);
+  }
+  expect(named('recordArtistStream')).toHaveLength(1);
+});
+
 it('adds each full play to the history once, and never a preview', async () => {
   const played: string[] = [];
   const stop = onPlayRecorded(play => played.push(play.track.id));
