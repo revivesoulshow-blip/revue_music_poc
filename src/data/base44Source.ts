@@ -84,9 +84,10 @@ export function onSessionExpired(listener: ExpiryListener) {
   };
 }
 
-async function expireSession() {
-  if (!authToken) return;
-  await signOutBase44();
+async function expireSession(asked: object) {
+  // A late answer to an earlier member's request says nothing about this one.
+  if (!authToken || asked !== session) return;
+  await endBase44Session();
   expiryListeners.forEach(listener => listener());
 }
 
@@ -116,34 +117,50 @@ function blockedByReadOnly(path: string, init: RequestInit) {
   );
 }
 
-async function send(path: string, init: RequestInit = {}) {
+// Android sets no time limit of its own, so a dead connection would otherwise
+// never answer. fetch settles once the whole body is in, so this covers it all.
+const TIMEOUT_MS = 20_000;
+// For photo uploads and for account deletion, which waits for Stripe.
+export const LONG_TIMEOUT_MS = 120_000;
+
+async function send(path: string, init: RequestInit = {}, timeoutMs = TIMEOUT_MS) {
   if (blockedByReadOnly(path, init)) throw new ReadOnlyBuildError();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(api(path), init);
+    return await fetch(api(path), { ...init, signal: controller.signal });
   } catch {
     throw new Base44NetworkError();
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 // A signed-in request. A 401 ends the session.
-async function authorized(path: string, init: RequestInit = {}) {
-  const res = await send(path, {
-    ...init,
-    headers: { ...headers(typeof init.body === 'string'), ...init.headers },
-  });
+async function authorized(path: string, init: RequestInit = {}, timeoutMs?: number) {
+  const asked = session;
+  const res = await send(
+    path,
+    {
+      ...init,
+      headers: { ...headers(typeof init.body === 'string'), ...init.headers },
+    },
+    timeoutMs,
+  );
   if (res.status === 401) {
-    await expireSession();
+    await expireSession(asked);
     throw new Base44HttpError(401, 'Your session has ended. Sign in again.');
   }
   return res;
 }
 
 // Calls a Base44 backend function, for example getSignedAudioUrl.
-export async function invokeBase44Function<T>(name: string, data: object = {}) {
-  const res = await authorized(`/functions/${name}`, {
-    method: 'POST',
-    body: JSON.stringify(data),
-  });
+export async function invokeBase44Function<T>(name: string, data: object = {}, timeoutMs?: number) {
+  const res = await authorized(
+    `/functions/${name}`,
+    { method: 'POST', body: JSON.stringify(data) },
+    timeoutMs,
+  );
   if (!res.ok) {
     const body = (await res.json().catch(() => undefined)) as Base44Record | undefined;
     throw new Base44HttpError(res.status, String(body?.error ?? res.status), body);
@@ -235,7 +252,9 @@ const snapshot = (user: Base44User): MemberSnapshot => ({
   avatar_url: typeof user.avatar_url === 'string' ? user.avatar_url : undefined,
 });
 
-async function remember(user: Base44User) {
+// Keeps the profile, unless the session that asked for it has ended.
+async function remember(user: Base44User, asked: object) {
+  if (asked !== session) return;
   cachedMember = snapshot(user);
   if (authToken) await saveSession({ token: authToken, member: cachedMember });
 }
@@ -319,16 +338,40 @@ export async function signInBase44(email: string, password: string): Promise<Bas
   if (!access_token) throw new Error('Login response had no access token.');
   session = {};
   authToken = access_token;
+  const signedIn = session;
   const member = user ?? (await fetchMe());
-  await remember(member);
+  // The password was accepted, so a phone that cannot save the token still
+  // signs in, until the app is closed. Nothing older may stay saved either.
+  await remember(member, signedIn).catch(() => clearSession().catch(() => {}));
   return member;
 }
 
-export async function signOutBase44() {
+function forgetSession() {
   session = {};
   authToken = null;
   cachedMember = undefined;
-  await clearSession();
+}
+
+// The member signs out. If the phone cannot delete the saved token this fails
+// and the member stays signed in: otherwise the next launch would open the
+// account again without a password.
+export async function signOutBase44() {
+  const before = { session, authToken, cachedMember };
+  forgetSession();
+  const signedOut = session;
+  try {
+    await clearSession();
+  } catch (error) {
+    if (session === signedOut) ({ session, authToken, cachedMember } = before);
+    throw error;
+  }
+}
+
+// The server has ended the session or deleted the account. The token no longer
+// works, so this always succeeds.
+export async function endBase44Session() {
+  forgetSession();
+  await clearSession().catch(() => {});
 }
 
 export class Base44RequestError extends Error {
@@ -418,23 +461,25 @@ export async function changeBase44Password(userId: string, currentPassword: stri
 }
 
 export async function fetchMe(): Promise<Base44User> {
+  const asked = session;
   const res = await authorized('/entities/User/me');
   if (!res.ok) throw new Base44HttpError(res.status, `Could not load the member profile: ${await errorText(res)}`);
   const user = (await res.json()) as Base44User;
-  await remember(user).catch(() => {});
+  await remember(user, asked).catch(() => {});
   return user;
 }
 
 // Changes the member's own profile fields. Base44 ignores changes to id,
 // email, full_name and role here (handoff 01, section 7).
 export async function updateMe(data: { avatar_url: string }): Promise<Base44User> {
+  const asked = session;
   const res = await authorized('/entities/User/me', {
     method: 'PUT',
     body: JSON.stringify(data),
   });
   if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
   const user = (await res.json()) as Base44User;
-  await remember(user).catch(() => {});
+  await remember(user, asked).catch(() => {});
   return user;
 }
 
@@ -445,7 +490,7 @@ export async function uploadFile(file: { uri: string; type: string; name: string
   form.append('file', file as unknown as Blob);
   const path = '/integration-endpoints/Core/UploadFile';
   // fetch sets the multipart Content-Type itself, with the boundary.
-  const res = await authorized(path, { method: 'POST', body: form });
+  const res = await authorized(path, { method: 'POST', body: form }, LONG_TIMEOUT_MS);
   if (!res.ok) throw new Base44HttpError(res.status, await errorText(res));
   const { file_url: url } = (await res.json()) as { file_url?: unknown };
   if (typeof url !== 'string' || !url) throw new Error('The upload returned no link.');

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 import {
+  currentMemberEmail,
   fetchMe,
   onSessionExpired,
   restoreBase44Session,
@@ -61,8 +62,9 @@ describe('Base44 session', () => {
     expect(await storedSession()).toEqual({
       token: 'test-session',
       member: savedMember,
+      marked: true,
     });
-    expect(await AsyncStorage.getAllKeys()).toEqual([]);
+    expect(await AsyncStorage.getAllKeys()).toEqual(['rsm.installed.v1']);
 
     await signOutBase44();
     expect(await storedSession()).toBeNull();
@@ -122,6 +124,121 @@ describe('Base44 session', () => {
     fetchMock.mockResolvedValueOnce(json(401, { error: 'Unauthorized' }));
 
     expect(await restoreBase44Session()).toBeNull();
+    expect(await storedSession()).toBeNull();
+  });
+
+  const signIn = async (token: string, user: object = member) => {
+    fetchMock.mockResolvedValueOnce(json(200, { access_token: token, user }));
+    await signInBase44('listener@example.com', 'test password');
+  };
+  // A request that is answered when the test says so.
+  const holdAnswer = () => {
+    let answer = (_: Response) => {};
+    fetchMock.mockImplementationOnce(
+      () => new Promise<Response>(done => (answer = done)),
+    );
+    return (response: Response) => answer(response);
+  };
+
+  it('ignores a 401 meant for an earlier session', async () => {
+    await signIn('session-a');
+    const answer = holdAnswer();
+    const late = fetchMe();
+    await signOutBase44();
+    await signIn('session-b');
+    const expired = jest.fn();
+    const stop = onSessionExpired(expired);
+
+    answer(json(401, {}));
+    await expect(late).rejects.toThrow();
+    expect(expired).not.toHaveBeenCalled();
+    expect((await storedSession())?.token).toBe('session-b');
+    stop();
+  });
+
+  it('never saves an earlier member’s profile with the next session', async () => {
+    await signIn('session-a');
+    const answer = holdAnswer();
+    const late = fetchMe();
+    await signOutBase44();
+    await signIn('session-b', { id: 'member-2', email: 'b@example.com' });
+
+    answer(json(200, member));
+    await late;
+    expect(currentMemberEmail()).toBe('b@example.com');
+    expect((await storedSession())?.member.id).toBe('member-2');
+  });
+
+  it('gives up on a connection that never answers', async () => {
+    await signIn('test-session');
+    jest.useFakeTimers();
+    try {
+      fetchMock.mockImplementationOnce(
+        (_, init) =>
+          new Promise((_done, fail) =>
+            init?.signal?.addEventListener('abort', () =>
+              fail(new Error('Aborted')),
+            ),
+          ),
+      );
+      const answer = fetchMe();
+      jest.advanceTimersByTime(20_000);
+      await expect(answer).rejects.toThrow('Could not reach');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('does not open the old session after the app was reinstalled', async () => {
+    await signIn('test-session');
+    // iOS deletes the app's files but not its Keychain entries.
+    await AsyncStorage.clear();
+    expect(await restoreBase44Session()).toBeNull();
+    expect(await storedSession()).toBeNull();
+  });
+
+  it('keeps members of earlier builds signed in, and marks the phone', async () => {
+    await Keychain.setGenericPassword(
+      'base44',
+      JSON.stringify({ token: 'build-11-session', member: savedMember }),
+      { service: 'com.revivesoulmusic.base44-session' },
+    );
+    fetchMock.mockResolvedValueOnce(json(200, member));
+    expect((await restoreBase44Session())?.user).toEqual(member);
+    expect((await storedSession())?.marked).toBe(true);
+    expect(await AsyncStorage.getItem('rsm.installed.v1')).toBe('true');
+  });
+
+  it('wipes the token when the phone cannot delete the entry', async () => {
+    await signIn('test-session');
+    jest
+      .mocked(Keychain.resetGenericPassword)
+      .mockRejectedValueOnce(new Error('Keychain'));
+    await signOutBase44();
+    expect(await storedSession()).toEqual({});
+    expect(await restoreBase44Session()).toBeNull();
+  });
+
+  it('stays signed in and says so when the token cannot be removed', async () => {
+    await signIn('test-session');
+    jest
+      .mocked(Keychain.resetGenericPassword)
+      .mockRejectedValueOnce(new Error('Keychain'));
+    jest
+      .mocked(Keychain.setGenericPassword)
+      .mockRejectedValueOnce(new Error('Keychain'));
+    await expect(signOutBase44()).rejects.toThrow('Keychain');
+    expect(currentMemberEmail()).toBe(member.email);
+    await signOutBase44();
+    expect(await storedSession()).toBeNull();
+  });
+
+  it('signs in even when the token cannot be saved', async () => {
+    jest
+      .mocked(Keychain.setGenericPassword)
+      .mockRejectedValueOnce(new Error('Keystore'));
+    await signIn('test-session');
+    expect(currentMemberEmail()).toBe(member.email);
     expect(await storedSession()).toBeNull();
   });
 

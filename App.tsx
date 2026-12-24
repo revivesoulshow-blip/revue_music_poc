@@ -26,6 +26,7 @@ import { colors } from './src/theme';
 import { Toast, ToastProvider } from './src/components/Toast';
 import {
   changeBase44Password,
+  endBase44Session,
   onSessionExpired,
   signOutBase44,
 } from './src/data/base44Source';
@@ -179,7 +180,7 @@ function App() {
   // Only a confirmed deletion signs the member out.
   async function removeAccount() {
     await deleteAccount();
-    await Promise.allSettled([signOutBase44(), resetPlaybackSession()]);
+    await Promise.allSettled([endBase44Session(), resetPlaybackSession()]);
     setEntry({ screen: 'auth', notice: 'Your account has been deleted.' });
   }
 

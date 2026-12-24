@@ -2,6 +2,7 @@ import { FEATURES } from '../config';
 import {
   Base44HttpError,
   Base44NetworkError,
+  LONG_TIMEOUT_MS,
   invokeBase44Function,
 } from './base44Source';
 
@@ -39,6 +40,7 @@ export async function deleteAccount() {
     const answer = await invokeBase44Function<{ deleted?: unknown }>(
       'deleteMyAccount',
       { confirm: true },
+      LONG_TIMEOUT_MS,
     );
     if (answer.deleted === true) return;
   } catch (error) {

@@ -71,7 +71,7 @@ src/
 
 - **iOS:** background audio, and the photo picker for the profile photo. `ios/ReviveSoul/PrivacyInfo.xcprivacy` lists what the app sends to RSM's backend: email address, user ID, photos, product interaction (plays and favorites) and other user content (playlists). None is used for tracking.
 - **Android:** internet, network state, wake lock, and the media playback foreground service. The biometric permissions that `react-native-keychain` adds are removed in the manifest.
-- **On the phone:** the session token with a small profile copy (Keychain / Keystore), recent searches, and the Autoplay setting. No record of what was played.
+- **On the phone:** the session token with a small profile copy (Keychain / Keystore), recent searches, the Autoplay setting, and a marker that the app is installed, so a reinstalled app never opens an old session. No record of what was played.
 
 Update both this list and the privacy file when the app starts sending or storing something new.
 
