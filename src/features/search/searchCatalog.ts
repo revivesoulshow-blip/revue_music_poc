@@ -6,6 +6,7 @@ import {
   releases,
   type Cover,
 } from '../../catalog/previewCatalog';
+import { foldText } from '../../catalog/searchText';
 import type {
   GenreTile,
   SearchIndex,
@@ -87,7 +88,7 @@ export const sampleRecents = [
   'AHAVA',
   playlists[0].title,
 ];
-const normalize = (text: string) => text.trim().toLowerCase();
+const normalize = (text: string) => foldText(text).trim();
 
 export function findRecent(
   title: string,
@@ -106,11 +107,22 @@ export function searchCatalog(
   const genre = index.genres.find(item => normalize(item.title) === term);
   return index.records.filter(item => {
     if (filter !== 'All' && item.kind !== filter) return false;
-    if (genre) return index.genreMatches(genre, item);
+    // A genre name also finds what has the word in its own name.
+    if (genre && index.genreMatches(genre, item)) return true;
     return [item.title, item.subtitle, ...(item.terms ?? [])].some(value =>
       normalize(value).includes(term),
     );
   });
+}
+
+// Where the search text is in a title, for highlighting it.
+export function findMatch(title: string, query: string) {
+  const folded = foldText(title);
+  const term = normalize(query);
+  // Folding can shorten a title, and then the position would be off.
+  const start =
+    term && folded.length === title.length ? folded.indexOf(term) : -1;
+  return start < 0 ? undefined : { start, end: start + term.length };
 }
 
 export function describe(item: SearchItem) {

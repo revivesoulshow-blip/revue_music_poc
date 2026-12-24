@@ -13,6 +13,7 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import { colors, radius } from '../../../theme';
+import { foldText } from '../../../catalog/searchText';
 import { librarySongs, type LibrarySong } from '../libraryData';
 import { LibraryArt, libraryType } from './LibraryParts';
 
@@ -262,12 +263,12 @@ export function AddSongsSheet({
   onRetry?: () => void;
 }) {
   const [query, setQuery] = useState('');
-  const wanted = query.trim().toLowerCase();
+  const wanted = foldText(query).trim();
   const [selected, setSelected] = useState<string[]>([]);
   const choices = songs.filter(
     song =>
       !existing.includes(song.id) &&
-      `${song.title} ${song.artist}`.toLowerCase().includes(wanted),
+      foldText(`${song.title} ${song.artist}`).includes(wanted),
   );
   return (
     <Sheet inset={inset} onClose={onClose}>

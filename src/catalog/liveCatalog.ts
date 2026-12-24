@@ -26,11 +26,14 @@ import type {
 } from './catalogTypes';
 
 // The live Revive Soul Music catalogue, read through the Base44 entities
-// (handoff 03). Lists are bounded: there is no server search, and the catalog
-// is small enough (706 tracks) to search a fetched set in memory.
+// (handoff 03). Lists are bounded. There is no server search, and the catalogue
+// is small enough (716 tracks in December 2026) to search in memory.
 
 const CACHE_MS = 5 * 60_000;
 const TRACK_GROUP = 50;
+const TRACK_PAGE = 200;
+// A safety stop, far above the catalogue's size.
+const MAX_TRACKS = 5000;
 const HOME_GENRES = [
   'gospel / worship',
   'afrobeat',
@@ -148,6 +151,42 @@ export function createLiveCatalog(): CatalogSource {
       const record = byId.get(trackId);
       return record ? [mapTrack(record)] : [];
     });
+  }
+
+  // Every track, most played first. The pages go by date, where tracks added
+  // at the same moment can change places between two requests, so the most
+  // played ones are also asked for by themselves.
+  async function allTracks() {
+    const tracks = new Map<string, Record_>();
+    const add = (page: Record_[]) =>
+      page.forEach(record => tracks.set(String(record.id), record));
+    async function pages() {
+      const seen = new Set<string>();
+      let received = 0;
+      while (received < MAX_TRACKS) {
+        const page = await queryEntity<Record_>('Track', {
+          sort: '-created_date',
+          limit: TRACK_PAGE,
+          skip: received || undefined,
+        });
+        // The server may send fewer than asked for, so the end is a page with
+        // nothing new.
+        const known = seen.size;
+        page.forEach(record => seen.add(String(record.id)));
+        if (seen.size === known) return;
+        received += page.length;
+        add(page);
+      }
+    }
+    await Promise.all([
+      queryEntity<Record_>('Track', {
+        sort: '-play_count',
+        limit: TRACK_PAGE,
+      }).then(add),
+      pages(),
+    ]);
+    const plays = (record: Record_) => Number(record.play_count) || 0;
+    return [...tracks.values()].sort((a, b) => plays(b) - plays(a));
   }
 
   return {
@@ -383,9 +422,10 @@ export function createLiveCatalog(): CatalogSource {
 
     searchIndex: () =>
       cached('search', async () => {
-        // The same bounded sets the website searches (handoff 03, section 4).
+        // The website looks through the 200 most played tracks only (handoff
+        // 03, section 4). Albums and artists fit in one request.
         const [tracks, albums, artists, playlists, genres] = await Promise.all([
-          queryEntity<Record_>('Track', { sort: '-play_count', limit: 200 }),
+          allTracks(),
           queryEntity<Record_>('Album', { sort: '-release_date', limit: 100 }),
           queryEntity<Record_>('Artist', { sort: 'name', limit: 100 }),
           queryEntity<Record_>('Playlist', {

@@ -25,6 +25,7 @@ import { usePlayCatalogue } from '../../player/CataloguePlayback';
 import { PremiumSheet } from '../../player/presentation/PremiumSheet';
 import {
   describe,
+  findMatch,
   filters,
   findRecent,
   resultKey,
@@ -497,6 +498,9 @@ function RecentRow({
   );
 }
 
+// Keeps the list light; typing more narrows it down.
+const MAX_RESULTS = 100;
+
 function SearchResults({
   items,
   term,
@@ -573,7 +577,9 @@ function SearchResults({
         );
         if (!group.length) return null;
         const visible =
-          filter === 'All' ? group.slice(0, kind === 'Artists' ? 4 : 3) : group;
+          filter === 'All'
+            ? group.slice(0, kind === 'Artists' ? 4 : 3)
+            : group.slice(0, MAX_RESULTS);
         return (
           <View key={kind} style={styles.resultGroup}>
             <SectionHeading
@@ -648,8 +654,7 @@ function ResultRow({
   onOpen: () => void;
   onTrackOptions?: () => void;
 }) {
-  const start = item.title.toLowerCase().indexOf(query.toLowerCase());
-  const end = start + query.length;
+  const match = findMatch(item.title, query);
   return (
     <View style={styles.resultRow}>
       <Pressable
@@ -662,13 +667,15 @@ function ResultRow({
         <Image source={item.artwork} style={styles.rowArt} accessible={false} />
         <View style={styles.rowContent}>
           <Text numberOfLines={1} style={styles.strong}>
-            {start < 0 ? (
+            {!match ? (
               item.title
             ) : (
               <>
-                {item.title.slice(0, start)}
-                <Text style={styles.amber}>{item.title.slice(start, end)}</Text>
-                {item.title.slice(end)}
+                {item.title.slice(0, match.start)}
+                <Text style={styles.amber}>
+                  {item.title.slice(match.start, match.end)}
+                </Text>
+                {item.title.slice(match.end)}
               </>
             )}
           </Text>

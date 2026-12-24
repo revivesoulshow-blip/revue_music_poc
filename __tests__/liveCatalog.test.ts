@@ -235,7 +235,8 @@ describe('live catalogue', () => {
           : new Response('{}', { status: 404 });
       }
       const limit = Number(url.searchParams.get('limit') ?? rows.length);
-      return new Response(JSON.stringify(rows.slice(0, limit)));
+      const skip = Number(url.searchParams.get('skip') ?? 0);
+      return new Response(JSON.stringify(rows.slice(skip, skip + limit)));
     });
     return requests;
   }
@@ -397,6 +398,40 @@ describe('live catalogue', () => {
       'al-2',
       'tr-2',
     ]);
+  });
+
+  it('finds every track, not only the most played', async () => {
+    serve();
+    const extra = Array.from({ length: 450 }, (_, index) => ({
+      id: `more-${index}`,
+      title: `Song number ${index}`,
+      play_count: index,
+    }));
+    tables.Track.push(...extra);
+    try {
+      const index = await createLiveCatalog().searchIndex();
+      const songs = index.records.filter(item => item.kind === 'Songs');
+      expect(songs).toHaveLength(452);
+      expect(songs[0].id).toBe('more-449');
+      expect(searchCatalog('number 317', 'All', index)).toHaveLength(1);
+    } finally {
+      tables.Track.splice(-extra.length);
+    }
+  });
+
+  it('also finds names that contain a genre name', async () => {
+    serve();
+    tables.Artist.push({ id: 'ar-9', name: 'Jazz Prophets' });
+    try {
+      const index = await createLiveCatalog().searchIndex();
+      expect(searchCatalog('jazz', 'All', index).map(item => item.id)).toEqual([
+        'al-2',
+        'tr-2',
+        'ar-9',
+      ]);
+    } finally {
+      tables.Artist.pop();
+    }
   });
 });
 

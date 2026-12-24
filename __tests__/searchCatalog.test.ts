@@ -1,5 +1,6 @@
 import {
   describe as resultDescription,
+  findMatch,
   findRecent,
   searchCatalog,
 } from '../src/features/search/searchCatalog';
@@ -27,6 +28,15 @@ describe('preview catalogue search', () => {
     expect(searchCatalog('bless', 'Playlists')).toEqual([]);
     expect(searchCatalog('sunday choir')).toEqual([]);
     expect(searchCatalog('   ')).toEqual([]);
+  });
+
+  it('matches any kind of apostrophe, and titles with accents', () => {
+    const titles = (query: string) =>
+      searchCatalog(query, 'Songs').map(item => item.title);
+    expect(titles("don't run")).toEqual(titles('don’t run'));
+    expect(titles("don't run")).toContain('LOVE DON’T RUN');
+    expect(findMatch('LOVE DON’T RUN', "don't")).toEqual({ start: 5, end: 10 });
+    expect(findMatch('Selah', 'x')).toBeUndefined();
   });
 
   it('resolves a genre suggestion and keeps recent album metadata', () => {
