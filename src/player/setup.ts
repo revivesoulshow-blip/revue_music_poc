@@ -5,6 +5,7 @@ import TrackPlayer, {
   RepeatMode,
   type UpdateOptions,
 } from 'react-native-track-player';
+import { withQueue } from './queueLock';
 import { sampleSource } from '../data/sampleSource';
 import type { RsmTrack } from '../data/types';
 
@@ -75,9 +76,11 @@ async function init({ empty }: SetupOptions) {
 export async function replaceQueue(tracks: RsmTrack[]) {
   nextQueueVersion();
   await setupPlayer({ empty: true });
-  await TrackPlayer.reset();
-  await TrackPlayer.add(tracks.map(toPlayerTrack));
-  await TrackPlayer.setRepeatMode(RepeatMode.Queue);
+  await withQueue(async () => {
+    await TrackPlayer.reset();
+    await TrackPlayer.add(tracks.map(toPlayerTrack));
+    await TrackPlayer.setRepeatMode(RepeatMode.Queue);
+  });
 }
 
 // `empty` leaves the queue empty instead of loading the samples.
@@ -98,7 +101,7 @@ export async function resetPlaybackSession() {
   if (!ready) return;
   await ready;
   try {
-    await TrackPlayer.reset();
+    await withQueue(() => TrackPlayer.reset());
     ready = null;
   } catch {
     await TrackPlayer.stop();

@@ -6,6 +6,7 @@ import TrackPlayer, {
   type Track,
 } from 'react-native-track-player';
 import { limitPreviewRepeat, queueCopy } from '../../player/cataloguePlayback';
+import { withQueue } from '../../player/queueLock';
 import { currentQueueVersion } from '../../player/setup';
 
 const queueEvents = [
@@ -68,7 +69,7 @@ export function usePlayerQueue(onError: (message: string) => void) {
     if (busy) return false;
     busy = true;
     try {
-      await action();
+      await withQueue(action);
       return true;
     } catch {
       onError('The playback queue could not be updated.');

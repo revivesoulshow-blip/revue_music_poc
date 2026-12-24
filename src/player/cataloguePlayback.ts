@@ -16,6 +16,7 @@ import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
 // Plays the live catalogue. The native queue holds every track, but a track
 // only gets its audio link when it starts, or shortly before when playback
 // runs on into it: the links last ten minutes and belong to one track each
+import { withQueue } from './queueLock';
 // (handoff 04). Until then it has a placeholder address that cannot load.
 
 export type CatalogueTrack = {
@@ -163,53 +164,55 @@ async function extendQueue(): Promise<boolean> {
   if ((await TrackPlayer.getRepeatMode()) !== RepeatMode.Off) return false;
   if (!(await isAutoplayOn())) return false;
   const similar = await findSimilar(last.catalogueId);
-  const [queue, active, on] = await Promise.all([
-    TrackPlayer.getQueue(),
-    TrackPlayer.getActiveTrackIndex(),
-    isAutoplayOn(),
-  ]);
-  // The queue or the setting may have changed during the search.
-  if (
-    !on ||
-    version !== currentQueueVersion() ||
-    active !== queue.length - 1 ||
-    queue[active].id !== last.id
-  )
-    return false;
-  const queued = new Set(queue.map(track => track.catalogueId));
-  const crown = currentAccess() === 'crown';
-  const more = similar
-    // Only songs the member is known to hear in full.
-    .filter(track => !queued.has(track.id) && (crown || !track.premium))
-    .slice(0, AUTOPLAY_BATCH);
-  if (!more.length) return false;
-  await TrackPlayer.add(
-    more.map(track => ({ ...unresolved(track), autoplay: true })),
-  );
-  return true;
+  return withQueue(async () => {
+    const [queue, active, on] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveTrackIndex(),
+      isAutoplayOn(),
+    ]);
+    // The queue or the setting may have changed during the search.
+    if (
+      !on ||
+      version !== currentQueueVersion() ||
+      active !== queue.length - 1 ||
+      queue[active].id !== last.id
+    )
+      return false;
+    const queued = new Set(queue.map(track => track.catalogueId));
+    const crown = currentAccess() === 'crown';
+    const more = similar
+      // Only songs the member is known to hear in full.
+      .filter(track => !queued.has(track.id) && (crown || !track.premium))
+      .slice(0, AUTOPLAY_BATCH);
+    if (!more.length) return false;
+    await TrackPlayer.add(
+      more.map(track => ({ ...unresolved(track), autoplay: true })),
+    );
+    return true;
+  });
 }
 
 // Takes out the songs Autoplay added that have not played yet.
-export async function removeAutoplayTracks() {
-  const [queue, active] = await Promise.all([
-    TrackPlayer.getQueue(),
-    TrackPlayer.getActiveTrackIndex(),
-  ]);
-  const added = queue.flatMap((track, index) =>
-    track.autoplay && index > (active ?? -1) ? [index] : [],
-  );
-  if (added.length) await TrackPlayer.remove(added);
-}
+export const removeAutoplayTracks = () =>
+  withQueue(async () => {
+    const [queue, active] = await Promise.all([
+      TrackPlayer.getQueue(),
+      TrackPlayer.getActiveTrackIndex(),
+    ]);
+    const added = queue.flatMap((track, index) =>
+      track.autoplay && index > (active ?? -1) ? [index] : [],
+    );
+    if (added.length) await TrackPlayer.remove(added);
+  });
 
-async function replaceInQueue(track: Track) {
+// Where a queued track is now. Undefined when it is gone or already playing:
+// the active track is only ever reloaded.
+async function waitingIndex(track: Track) {
   const queue = await TrackPlayer.getQueue();
   const index = queue.findIndex(item => item.id === track.id);
-  // Gone, or already playing: the active track is only ever reloaded.
-  if (index < 0 || index === (await TrackPlayer.getActiveTrackIndex())) return;
-  // Added before the old copy goes: iOS loses its place when a track is put in
-  // front of the only one in the queue.
-  await TrackPlayer.add(track, index);
-  await TrackPlayer.remove([index + 1]);
+  return index < 0 || index === (await TrackPlayer.getActiveTrackIndex())
+    ? undefined
+    : index;
 }
 
 // Makes the next (or previous) track playable and drops tracks the member
@@ -237,6 +240,24 @@ async function prepare(step: 1 | -1): Promise<boolean> {
     if (!isCatalogueTrack(next.track) || !isStale(next.track)) return true;
     try {
       const fresh = await resolve(next.track);
+const replaceInQueue = (track: Track) =>
+  withQueue(async () => {
+    const index = await waitingIndex(track);
+    if (index === undefined) return;
+    // Added before the old copy goes: iOS loses its place when a track is put
+    // in front of the only one in the queue.
+    await TrackPlayer.add(track, index);
+    await TrackPlayer.remove([index + 1]);
+  });
+
+const removeFromQueue = (track: Track) =>
+  withQueue(async () => {
+    const index = await waitingIndex(track);
+    if (index === undefined) return false;
+    await TrackPlayer.remove([index]);
+    return true;
+  });
+
       if (fresh.autoplay && fresh.isPreview) throw new AudioRefused('premium');
       if (version !== currentQueueVersion()) return false;
       await replaceInQueue(fresh);
@@ -244,11 +265,7 @@ async function prepare(step: 1 | -1): Promise<boolean> {
     } catch (error) {
       if (!(error instanceof AudioRefused)) throw error;
       if (version !== currentQueueVersion()) return false;
-      const queue = await TrackPlayer.getQueue();
-      const index = queue.findIndex(item => item.id === next.track.id);
-      if (index < 0 || index === (await TrackPlayer.getActiveTrackIndex()))
-        return false;
-      await TrackPlayer.remove([index]);
+      if (!(await removeFromQueue(next.track))) return false;
       // The member did not choose an Autoplay song, so it goes quietly.
       if (!next.track.autoplay) notifySkipped(next.track, error);
     }
@@ -290,24 +307,27 @@ export async function playCatalogue(
   if (!first) throw refusal ?? new AudioRefused('unavailable');
 
   await setupPlayer({ empty: true });
-  if (version !== currentQueueVersion()) return false;
-  forgetPlayback();
-  await TrackPlayer.reset();
-  await TrackPlayer.setRepeatMode(RepeatMode.Off);
-  // The playable track goes in first so the player never loads a placeholder.
-  const before = queue.slice(0, index);
-  const after = queue.slice(index + 1);
-  if (after.length) {
-    await TrackPlayer.add([first, ...after]);
-    if (before.length) await TrackPlayer.add(before, 0);
-  } else {
-    // iOS loses its place when tracks are put in front of the only one in the
-    // queue, so the last track of a list is moved behind the others instead.
-    await TrackPlayer.add([first, ...before]);
-    if (before.length) await TrackPlayer.move(0, before.length);
-  }
-  await TrackPlayer.play();
-  return true;
+  const playable = first;
+  return withQueue(async () => {
+    if (version !== currentQueueVersion()) return false;
+    forgetPlayback();
+    await TrackPlayer.reset();
+    await TrackPlayer.setRepeatMode(RepeatMode.Off);
+    // The playable track goes in first so the player never loads a placeholder.
+    const before = queue.slice(0, index);
+    const after = queue.slice(index + 1);
+    if (after.length) {
+      await TrackPlayer.add([playable, ...after]);
+      if (before.length) await TrackPlayer.add(before, 0);
+    } else {
+      // iOS loses its place when tracks are put in front of the only one in the
+      // queue, so the last track of a list is moved behind the others instead.
+      await TrackPlayer.add([playable, ...before]);
+      if (before.length) await TrackPlayer.move(0, before.length);
+    }
+    await TrackPlayer.play();
+    return true;
+  });
 }
 
 // --- Playing on -------------------------------------------------------------
@@ -396,12 +416,10 @@ export async function resume() {
 async function leaveActive(track: Track, error: AudioRefused) {
   notifySkipped(track, error);
   if (!(await prepareNeighbour(1))) return;
-  const queue = await TrackPlayer.getQueue();
   if ((await TrackPlayer.getActiveTrack())?.id !== track.id) return;
   await TrackPlayer.skipToNext();
   await TrackPlayer.play();
-  const index = queue.findIndex(item => item.id === track.id);
-  if (index >= 0) await TrackPlayer.remove([index]);
+  await removeFromQueue(track);
 }
 
 // The queue ended before Autoplay had added anything, for example after a song
