@@ -52,7 +52,8 @@ export function PreviewEndedSheet({
           Preview ended
         </Text>
         <Text style={[playerType.text, styles.message]}>
-          {track.title} by {track.subtitle} is available to Crown Members.
+          {track.title} by {track.subtitle}
+          {'\n'}This content requires Crown membership.
         </Text>
         <Pressable
           accessibilityRole="button"

@@ -43,7 +43,8 @@ export function PremiumSheet({
             Crown Member track
           </Text>
           <Text style={[styles.body, styles.center, styles.sheetText]}>
-            {item.title} by {item.subtitle} is available to Crown Members.
+            {item.title} by {item.subtitle}
+            {'\n'}This content requires Crown membership.
           </Text>
           <Pressable
             accessibilityRole="button"
