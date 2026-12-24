@@ -33,7 +33,8 @@ export type CatalogLoad<T> =
   | { status: 'ready'; data: T; retry: () => void };
 
 // Loads one piece of the catalogue. `key` names what is loaded: a new key
-// loads again; the same key keeps the last answer.
+// loads again; the same key keeps the last answer. `retry` also refreshes:
+// what is shown stays until there is something newer.
 export function useCatalog<T>(
   key: string,
   load: (source: CatalogSource) => Promise<T>,
@@ -44,26 +45,29 @@ export function useCatalog<T>(
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<{
     key: string;
+    source: CatalogSource;
     status: 'loading' | 'error' | 'ready';
     data?: T;
-  }>({ key, status: 'loading' });
+  }>({ key, source, status: 'loading' });
   const retry = useCallback(() => setAttempt(previous => previous + 1), []);
 
   useEffect(() => {
     let active = true;
-    setState(previous =>
-      previous.key === key && previous.status === 'ready'
+    const orShown = (status: 'loading' | 'error') => (previous: typeof state) =>
+      previous.key === key &&
+      previous.source === source &&
+      previous.status === 'ready'
         ? previous
-        : { key, status: 'loading' },
-    );
+        : { key, source, status };
+    setState(orShown('loading'));
     loader
       .current(source)
       .then(data => {
-        if (active) setState({ key, status: 'ready', data });
+        if (active) setState({ key, source, status: 'ready', data });
       })
       .catch(error => {
         devLog(`Catalogue ${key} failed: ${String(error)}`);
-        if (active) setState({ key, status: 'error' });
+        if (active) setState(orShown('error'));
       });
     return () => {
       active = false;

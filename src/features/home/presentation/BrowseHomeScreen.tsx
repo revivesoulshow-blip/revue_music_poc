@@ -7,6 +7,7 @@ import {
   type ComponentRef,
 } from 'react';
 import {
+  AppState,
   BackHandler,
   Image,
   Keyboard,
@@ -152,6 +153,14 @@ export function BrowseHomeScreen({
     if (wasOffline.current && !offline && catalogFailed) retryCatalog();
     wasOffline.current = offline;
   }, [offline, catalogFailed, retryCatalog]);
+  // The app can stay open for days, so look for new content on every return.
+  // The catalogue only asks the server once its copy is five minutes old.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', state => {
+      if (state === 'active') retryCatalog();
+    });
+    return () => subscription.remove();
+  }, [retryCatalog]);
   const homeStatusVisible =
     tab === 'Home' &&
     !detail &&

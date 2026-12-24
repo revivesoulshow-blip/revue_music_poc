@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
-import { CatalogProvider } from '../src/catalog/CatalogProvider';
+import { CatalogProvider, useCatalog } from '../src/catalog/CatalogProvider';
 import type { CatalogSource } from '../src/catalog/catalogTypes';
 import { previewCatalogSource } from '../src/catalog/previewSource';
 import { ToastProvider } from '../src/components/Toast';
@@ -363,4 +363,28 @@ it('opens a playlist found in Search', async () => {
     title: 'Sunday Gospel',
     id: 'pl-1',
   });
+});
+
+it('keeps what is shown while refreshing, and when that fails', async () => {
+  const releases = async (title: string) => ({
+    ...(await previewCatalogSource.home()),
+    releases: [{ title, subtitle: 'ASA', artwork: cover }],
+  });
+  const home = jest
+    .fn()
+    .mockImplementationOnce(() => releases('Old release'))
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockImplementationOnce(() => releases('New release'));
+  let refresh = () => {};
+  const Home = () => {
+    const load = useCatalog('home', source => source.home());
+    refresh = load.retry;
+    return <Text>{load.data?.releases[0].title ?? load.status}</Text>;
+  };
+  const view = await render(liveSource({ home }), <Home />);
+  expect(texts(view)).toContain('Old release');
+  await act(async () => refresh());
+  expect(texts(view)).toContain('Old release');
+  await act(async () => refresh());
+  expect(texts(view)).toContain('New release');
 });
