@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { skip } from './controls';
-import { continueAfterQueue, limitPreviewRepeat, onPlaying, recoverPlayback, resume, watchStall } from './cataloguePlayback';
+import { continueAfterQueue, limitPreviewRepeat, onPlaying, recoverPlayback, resume, seekWithin, watchStall } from './cataloguePlayback';
 import { PLAYER_OPTIONS } from './setup';
 import { devLog } from '../devLog';
 
@@ -21,7 +21,7 @@ export async function PlaybackService() {
     skip('previous', { resume: true });
   });
   TrackPlayer.addEventListener(Event.RemoteSeek, e => {
-    TrackPlayer.seekTo(e.position);
+    seekWithin(e.position).catch(err => devLog(`Could not seek: ${err}`));
   });
   TrackPlayer.addEventListener(Event.RemoteStop, () => {
     TrackPlayer.stop();

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   Image,
   Modal,
+  Platform,
   ScrollView,
   Pressable,
   StyleSheet,
@@ -30,7 +31,12 @@ import { useLinks } from '../../../links';
 import { Artwork } from '../../../components/Artwork';
 import { colors, radius } from '../../../theme';
 import { showAudioOutput } from '../../../player/audioOutput';
-import { isCatalogueTrack, resume } from '../../../player/cataloguePlayback';
+import {
+  endedPreviewId,
+  isCatalogueTrack,
+  onPreviewEnded,
+  resume,
+} from '../../../player/cataloguePlayback';
 import { usePlayerQueue } from '../usePlayerQueue';
 import {
   IconButton,
@@ -83,12 +89,14 @@ export function PlayerFlow({
   const playback = usePlaybackState();
   const livePreview =
     !designPreview && track?.isPreview ? (track as Track) : undefined;
+  const endedPreview = useSyncExternalStore(onPreviewEnded, endedPreviewId);
   // The preview whose "Preview ended" sheet was closed.
   const [dismissedPreview, setDismissedPreview] = useState<string>();
   const previewId = designPreview ? 'design' : String(livePreview?.id ?? '');
   const previewEnded = designPreview
     ? designPreview === 'ended'
-    : !!livePreview && playback.state === State.Ended;
+    : !!livePreview &&
+      (playback.state === State.Ended || endedPreview === previewId);
   const showEnded = previewEnded && dismissedPreview !== previewId;
   useEffect(() => {
     // Playing the preview again can show the sheet again.
@@ -496,20 +504,47 @@ function PressableNotice({
   );
 }
 
+// The design tints dark covers by 30% and light covers by 58%, so white text
+// stays readable. Capping how bright the blurred cover can get does that without
+// having to measure it: dark colours pass through, and white ends up at 58%.
+// Android before 10 cannot blend, so it uses the darker tint for every cover.
+const canBlend = Platform.OS !== 'android' || Number(Platform.Version) >= 29;
+const BACKDROP_BLUR = 35;
+
 function PlayerBackdrop({ artwork }: { artwork?: string }) {
+  // On Android the screen grows after it opens, and the gradient keeps the size
+  // it was first drawn at. Drawing it again for each size covers the bottom.
+  const [size, setSize] = useState({ width: 0, height: 0 });
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, styles.backdropGroup]}
+      onLayout={({ nativeEvent: { layout } }) =>
+        setSize({ width: layout.width, height: layout.height })
+      }
+    >
       {artwork && (
         <Image
           source={{ uri: artwork }}
           resizeMode="cover"
-          blurRadius={35}
+          blurRadius={BACKDROP_BLUR}
           style={styles.backdrop}
           accessible={false}
         />
       )}
-      <View style={[StyleSheet.absoluteFill, styles.scrim]} />
-      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      {canBlend && <View style={[StyleSheet.absoluteFill, styles.lightCap]} />}
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          canBlend ? styles.tint : styles.darkTint,
+        ]}
+      />
+      <Svg
+        key={`${size.width}x${size.height}`}
+        width={size.width}
+        height={size.height}
+        style={styles.gradient}
+      >
         <Defs>
           <LinearGradient id="player-readability" x1="0" y1="0" x2="0" y2="1">
             <Stop offset={0} stopColor="#000" stopOpacity={0.05} />
@@ -518,7 +553,11 @@ function PlayerBackdrop({ artwork }: { artwork?: string }) {
             <Stop offset={1} stopColor="#000" stopOpacity={0.9} />
           </LinearGradient>
         </Defs>
-        <Rect width="100%" height="100%" fill="url(#player-readability)" />
+        <Rect
+          width={size.width}
+          height={size.height}
+          fill="url(#player-readability)"
+        />
       </Svg>
     </View>
   );
@@ -535,7 +574,12 @@ const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
   contentScreen: { flex: 1 },
   backdrop: { width: '100%', height: '100%' },
-  scrim: { backgroundColor: 'rgba(0, 0, 0, 0.58)' },
+  gradient: { position: 'absolute', top: 0, left: 0 },
+  backdropGroup: { isolation: 'isolate' },
+  // 60% white, then the 30% tint: 0.6 x 0.7 = 0.42.
+  lightCap: { backgroundColor: '#999', mixBlendMode: 'darken' },
+  tint: { backgroundColor: 'rgba(0, 0, 0, 0.3)' },
+  darkTint: { backgroundColor: 'rgba(0, 0, 0, 0.58)' },
   topBar: {
     paddingHorizontal: 16,
     flexDirection: 'row',

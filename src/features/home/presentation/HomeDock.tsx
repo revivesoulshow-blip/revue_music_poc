@@ -12,7 +12,7 @@ import TrackPlayer, {
   useIsPlaying,
   useProgress,
 } from 'react-native-track-player';
-import { resume } from '../../../player/cataloguePlayback';
+import { playableSeconds, resume } from '../../../player/cataloguePlayback';
 import { useTrackSong } from '../../library/useTrackSong';
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
@@ -145,7 +145,9 @@ function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
   const track = useActiveTrack();
   const { song, favorite, toggle } = useTrackSong(track);
   const { playing, bufferingDuringPlay } = useIsPlaying();
-  const { position, duration } = useProgress(1000);
+  const progress = useProgress(1000);
+  const duration = playableSeconds(track, progress.duration);
+  const position = Math.min(progress.position, duration);
   const playRequested = playing || bufferingDuringPlay;
 
   async function togglePlayback() {

@@ -4,6 +4,7 @@ import { onPlayRecorded } from '../src/data/memberLibrary';
 import { refreshMembership } from '../src/data/membership';
 import { AudioRefused } from '../src/data/signedAudio';
 import {
+  endedPreviewId,
   limitPreviewRepeat,
   onPlaying,
   onTrackSkipped,
@@ -11,6 +12,7 @@ import {
   queueCopy,
   recoverPlayback,
   resume,
+  seekWithin,
 } from '../src/player/cataloguePlayback';
 import { skip } from '../src/player/controls';
 import { withQueue } from '../src/player/queueLock';
@@ -222,6 +224,46 @@ it('gives Premium members the full track', async () => {
   await playCatalogue([track('p', true)], { start: 0 });
   expect(calls[0].body).toEqual({ track_id: id('p') });
   expect(player().queue[0].isPreview).toBe(false);
+});
+
+it('stops a preview at its limit and does not run on to the next song', async () => {
+  answers[id('p')] = preview;
+  await playCatalogue([track('p', true), track('b')], { start: 0 });
+  jest.useFakeTimers({ doNotFake: ['Date'] });
+  try {
+    // The file claims the full song's length.
+    await onPlaying(20, 252);
+    await jest.advanceTimersByTimeAsync(5000);
+    expect(player().playWhenReady).toBe(true);
+
+    await onPlaying(29, 252);
+    player().progress = { position: 29.7, duration: 252, buffered: 252 };
+    await jest.advanceTimersByTimeAsync(800);
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(player().playWhenReady).toBe(false);
+  expect(player().active).toBe(0);
+  expect(endedPreviewId()).toBe(player().queue[0].id);
+  // Nothing was asked for the next song, and there was no seek to a false end.
+  expect(calls).toHaveLength(1);
+  expect(player().seeks).toEqual([]);
+
+  // Playing it again starts from the beginning.
+  await resume();
+  expect(player().seeks).toEqual([0]);
+  expect(player().playWhenReady).toBe(true);
+  expect(endedPreviewId()).toBeUndefined();
+});
+
+it('keeps lock-screen seeking inside a preview, but not a full song', async () => {
+  answers[id('p')] = preview;
+  await playCatalogue([track('p', true)], { start: 0 });
+  player().progress = { position: 5, duration: 252, buffered: 252 };
+  await seekWithin(200);
+  await playCatalogue([track('a')], { start: 0 });
+  await seekWithin(200);
+  expect(player().seeks).toEqual([30, 200]);
 });
 
 it('does not let a preview repeat', async () => {

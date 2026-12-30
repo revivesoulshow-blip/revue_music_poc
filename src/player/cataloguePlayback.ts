@@ -88,6 +88,73 @@ export function queueCopy(track: Track): Track {
   });
 }
 
+// How much of the track the member may hear. A preview stops at the server's
+// limit even when its file is longer, or says it is (handoff 15, section 4).
+export const playableSeconds = (track: Track | undefined, duration: number) =>
+  track?.isPreview && Number(track.previewSeconds) > 0
+    ? Math.min(duration, Number(track.previewSeconds))
+    : duration;
+
+// Seeking from the lock screen, a headset or a car.
+export async function seekWithin(position: number) {
+  const [track, { duration }] = await Promise.all([
+    TrackPlayer.getActiveTrack(),
+    TrackPlayer.getProgress(),
+  ]);
+  const end = playableSeconds(track, duration);
+  setEndedPreview(undefined);
+  await TrackPlayer.seekTo(end > 0 ? Math.min(position, end) : position);
+}
+
+// --- The end of a preview ---------------------------------------------------
+
+// A preview stops at its end and the queue waits: previews may not run on into
+// each other (handoff 15, section 4). The player is paused just before the end,
+// because RSM's preview files give the full song's length, and both running out
+// of audio and seeking to that length would go wrong.
+const PREVIEW_MARGIN_SEC = 0.3;
+let endedPreview: string | undefined;
+let previewTimer: ReturnType<typeof setTimeout> | undefined;
+const endedListeners = new Set<() => void>();
+
+function setEndedPreview(id: string | undefined) {
+  if (id === endedPreview) return;
+  endedPreview = id;
+  endedListeners.forEach(listener => listener());
+}
+
+// The queue id of the preview that has just finished.
+export const endedPreviewId = () => endedPreview;
+export function onPreviewEnded(listener: () => void) {
+  endedListeners.add(listener);
+  return () => {
+    endedListeners.delete(listener);
+  };
+}
+
+function watchPreviewEnd(track: Track, position: number, duration: number) {
+  clearTimeout(previewTimer);
+  const stopAt = playableSeconds(track, duration) - PREVIEW_MARGIN_SEC;
+  // Progress arrives about once a second; the timer covers the last part.
+  if (duration <= 0 || stopAt - position > 1.5) return;
+  previewTimer = setTimeout(async () => {
+    const [active, progress, { state }] = await Promise.all([
+      TrackPlayer.getActiveTrack(),
+      TrackPlayer.getProgress(),
+      TrackPlayer.getPlaybackState(),
+    ]);
+    // The member may have paused, skipped or gone back in the meantime.
+    if (
+      active?.id !== track.id ||
+      state !== State.Playing ||
+      progress.position < stopAt - 1
+    )
+      return;
+    await TrackPlayer.pause();
+    setEndedPreview(String(track.id));
+  }, Math.max(0, stopAt - position) * 1000);
+}
+
 // A full Premium track that the member's Crown no longer covers.
 const crownLapsed = (track: Track) =>
   track.premium === true &&
@@ -435,7 +502,9 @@ export async function resume() {
     return;
   }
   const { state } = await TrackPlayer.getPlaybackState();
-  if (state === State.Ended) {
+  const previewDone = endedPreview === String(track.id);
+  setEndedPreview(undefined);
+  if (state === State.Ended || previewDone) {
     // Playing a finished track again is a new play.
     recordedId = '';
     lastPosition = undefined;
@@ -581,6 +650,11 @@ export async function onPlaying(position: number, duration: number) {
         artworkUrl: track.artwork,
       });
     }
+  }
+
+  if (track.isPreview) {
+    watchPreviewEnd(track, position, duration);
+    return;
   }
 
   if (

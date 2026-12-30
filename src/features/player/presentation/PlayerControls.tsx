@@ -10,12 +10,13 @@ import {
 } from 'react-native';
 import TrackPlayer, {
   RepeatMode,
+  useActiveTrack,
   useIsPlaying,
   useProgress,
 } from 'react-native-track-player';
 import { GradientFill } from '../../../components/GradientFill';
 import { ToggleImage } from '../../../components/ToggleImage';
-import { resume } from '../../../player/cataloguePlayback';
+import { playableSeconds, resume, seekWithin } from '../../../player/cataloguePlayback';
 import { skip } from '../../../player/controls';
 import { colors, radius } from '../../../theme';
 
@@ -33,6 +34,7 @@ export function IconButton({
   onPress,
   selected,
   tint,
+  lift = 0,
 }: {
   label: string;
   artwork: ImageSourcePropType;
@@ -43,6 +45,8 @@ export function IconButton({
   onPress?: () => void;
   selected?: boolean;
   tint?: ImageStyle['tintColor'];
+  // Space under the icon, to line it up with taller ones.
+  lift?: number;
 }) {
   return (
     <Pressable
@@ -56,7 +60,7 @@ export function IconButton({
       {selectedArtwork === artwork ? (
         <Image
           source={artwork}
-          style={{ width, height, tintColor: tint }}
+          style={{ width, height, tintColor: tint, marginBottom: lift }}
           accessible={false}
         />
       ) : (
@@ -106,10 +110,14 @@ export function Transport({
         artwork={
           compact
             ? require('../assets/queue-shuffle.png')
-            : require('../assets/shuffle.png')
+            : shuffled
+            ? require('../assets/shuffle.png')
+            : require('../assets/queue-shuffle.png')
         }
-        width={compact ? 22 : 44}
-        height={compact ? 22 : 32}
+        // The large icon has a dot under it, which means shuffle is on.
+        width={compact || !shuffled ? 22 : 44}
+        height={compact || !shuffled ? 22 : 32}
+        lift={compact || shuffled ? 0 : 8}
         tint={shuffled ? colors.primary : colors.textMuted}
         selected={shuffled}
         onPress={previewState ? undefined : onShuffle}
@@ -198,15 +206,18 @@ export function PlayerProgress({
   onError: (message: string) => void;
 }) {
   const progress = useProgress(250);
+  const track = useActiveTrack();
   const preview = previewPosition !== undefined;
-  const position = previewPosition ?? progress.position;
-  const duration = preview ? 30 : progress.duration;
+  const duration = preview ? 30 : playableSeconds(track, progress.duration);
+  const position =
+    previewPosition ??
+    (duration > 0 ? Math.min(progress.position, duration) : progress.position);
   const [width, setWidth] = useState(0);
   const [scrub, setScrub] = useState<number>();
   const ratio =
     duration > 0 ? Math.max(0, Math.min((scrub ?? position) / duration, 1)) : 0;
   const seek = (seconds: number) =>
-    TrackPlayer.seekTo(Math.max(0, Math.min(seconds, duration))).catch(() =>
+    seekWithin(Math.max(0, Math.min(seconds, duration))).catch(() =>
       onError('Could not seek in this track.'),
     );
   const secondsAt = (x: number) =>
@@ -334,13 +345,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
-    shadowColor: colors.primary,
-    shadowOpacity: 0.35,
-    shadowOffset: { width: 0, height: 10 },
-    shadowRadius: 18,
+    boxShadow: '0 6px 22px rgba(245, 158, 11, 0.35)',
   },
   playIcon: { width: 32, height: 32 },
-  compactPlay: { width: 56, height: 56, shadowOpacity: 0 },
+  compactPlay: { width: 56, height: 56, boxShadow: 'none' },
   repeatOne: {
     color: colors.primary,
     position: 'absolute',
