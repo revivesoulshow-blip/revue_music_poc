@@ -97,7 +97,7 @@ test('creates a playlist, adds a sample, and restores the playlist on remount', 
   await act(async () => control('button', 'Create playlist').props.onPress());
   act(() => control('checkbox', 'Sample Track 1').props.onPress());
   await act(async () =>
-    control('button', 'Add selected songs').props.onPress(),
+    control('button', 'Add 1 song').props.onPress(),
   );
   expect(snapshot.playlists[0]).toMatchObject({
     title: 'Evening Mix',

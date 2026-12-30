@@ -259,7 +259,12 @@ function Overview({
           premium={premium}
         />
         <View style={styles.memberText}>
-          <Text style={profileType.heading} numberOfLines={2}>
+          <Text
+            style={profileType.heading}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
             {memberName(member)}
           </Text>
           {!!member.email && (

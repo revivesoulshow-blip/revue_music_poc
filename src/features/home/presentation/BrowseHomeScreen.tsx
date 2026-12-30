@@ -209,7 +209,13 @@ export function BrowseHomeScreen({
           <View style={styles.header}>
             <View style={styles.greeting}>
               <Text style={type.callout}>{greeting}</Text>
-              <Text accessibilityRole="header" style={type.title}>
+              <Text
+                accessibilityRole="header"
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.7}
+                style={[type.title, styles.name]}
+              >
                 {name}
               </Text>
             </View>
@@ -453,6 +459,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   greeting: { flex: 1, gap: 2 },
+  name: { fontFamily: 'Inter-SemiBold' },
   avatar: {
     overflow: 'hidden',
     width: 44,

@@ -341,7 +341,14 @@ export function AddSongsSheet({
         )}
       </ScrollView>
       <SheetButton
-        title="Add selected songs"
+        // The count shows songs that a search has since hidden from the list.
+        title={
+          selected.length
+            ? `Add ${selected.length} ${
+                selected.length === 1 ? 'song' : 'songs'
+              }`
+            : 'Add selected songs'
+        }
         onPress={() => onAdd(selected)}
         disabled={selected.length === 0}
       />
