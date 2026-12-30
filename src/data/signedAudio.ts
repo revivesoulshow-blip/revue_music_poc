@@ -1,5 +1,6 @@
 import { Base44HttpError, invokeBase44Function } from './base44Source';
 import { crownRefused, currentAccess, refreshMembership } from './membership';
+import { captureResponse } from './testCapture';
 
 // The only way the app gets audio (handoff 04). The server decides whether a
 // member receives the full track or a preview. The links are secrets that last
@@ -65,6 +66,7 @@ export async function getSignedAudio(
     if (error.status === 404) throw new AudioRefused('unavailable');
     throw error;
   }
+  captureResponse('getSignedAudioUrl', body, trackId);
   if (typeof body?.url !== 'string' || !body.url)
     throw new AudioRefused('unavailable');
   const isPreview = body.is_preview === true;
@@ -84,7 +86,15 @@ export async function getSignedAudio(
 // Credits one full-length play start. Each call writes a real ledger row, so
 // it is sent once, never retried, and never affects playback (handoff 06).
 export function recordStream(trackId: string) {
-  invokeBase44Function('recordArtistStream', { track_id: trackId }).catch(
-    () => {},
-  );
+  invokeBase44Function('recordArtistStream', { track_id: trackId })
+    .then(body => captureResponse('recordArtistStream', body, trackId))
+    .catch(error =>
+      captureResponse(
+        'recordArtistStream',
+        error instanceof Base44HttpError
+          ? { status: error.status, body: error.body }
+          : { error: 'No answer from the server' },
+        trackId,
+      ),
+    );
 }

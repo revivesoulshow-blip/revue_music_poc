@@ -9,7 +9,7 @@ Project ref: PROJ-RSM-001 (Fusionwave).
 
 `FEATURES` in `src/config.ts`:
 
-- `readOnly` (on): the app can sign in and browse, but can't play music or change anything on the server. It stays on until RSM authorizes production testing in writing, because a single play can create real stream and payment records.
+- `readOnly` (off): when on, the app can sign in and browse, but can't play music or change anything on the server. It was turned off for the production testing RSM authorized in writing on 29 December 2026. Use only the two developer accounts and stay within RSM's written scope, because a single play creates a real stream record.
 - `accountDeletion` (off): the app can't send the deletion request. It needs RSM's approved wording and a test copy of the backend first.
 
 ## Rules from RSM

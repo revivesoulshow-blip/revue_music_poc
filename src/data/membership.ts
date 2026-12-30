@@ -1,5 +1,6 @@
 import { currentSession, invokeBase44Function } from './base44Source';
 import { parseServerDate } from './memberLibrary';
+import { captureResponse } from './testCapture';
 
 // What the member may play, and the billing message to show them. Both come
 // from getSubscriptionStatus (RSM's membership contract of 22 December 2026).
@@ -106,6 +107,7 @@ export function refreshMembership(): Promise<BillingNotice | undefined> {
       const status = await invokeBase44Function<SubscriptionStatus>(
         'getSubscriptionStatus',
       );
+      captureResponse('getSubscriptionStatus', status);
       const access = readAccess(status);
       if (session === currentSession()) setAccess({ ...access, session });
       return billingNotice(status);

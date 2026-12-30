@@ -10,8 +10,8 @@ export const BASE44 = {
 // deletion can be tested (R2); the wording is approved. While it is off, the app
 // cannot send the request at all: it cancels billing and can't be undone.
 //
-// readOnly is on until RSM authorizes production testing in writing (their
-// messages of 22-24 December 2026). While it is on, the app can sign in and
-// look around, but it cannot play music or change anything: a single play can
-// write real stream and payment records.
-export const FEATURES = { accountDeletion: false, readOnly: true };
+// readOnly blocks music and every change to the server, leaving sign-in and
+// browsing. It is off for the production testing RSM authorized in writing on
+// 29 December 2026, with the two developer accounts only. While it is off, a
+// single play writes a real stream record.
+export const FEATURES = { accountDeletion: false, readOnly: false };

@@ -40,9 +40,9 @@ afterEach(async () => {
 });
 afterAll(() => fetchMock.mockRestore());
 
-it('is switched on in the app', () => {
+it('is switched off in the app for authorized testing', () => {
   jest.isolateModules(() => {
-    expect(require('../src/config').FEATURES.readOnly).toBe(true);
+    expect(require('../src/config').FEATURES.readOnly).toBe(false);
   });
 });
 
