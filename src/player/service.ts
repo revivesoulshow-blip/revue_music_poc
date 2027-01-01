@@ -23,8 +23,9 @@ export async function PlaybackService() {
   TrackPlayer.addEventListener(Event.RemoteSeek, e => {
     seekWithin(e.position).catch(err => devLog(`Could not seek: ${err}`));
   });
+  // Paused rather than stopped, so Play continues from the same place.
   TrackPlayer.addEventListener(Event.RemoteStop, () => {
-    TrackPlayer.stop();
+    TrackPlayer.pause();
   });
 
   TrackPlayer.addEventListener(Event.PlaybackActiveTrackChanged, e => {

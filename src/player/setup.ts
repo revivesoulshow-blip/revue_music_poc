@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import TrackPlayer, {
   AppKilledPlaybackBehavior,
   Capability,
@@ -16,7 +17,9 @@ export const PLAYER_OPTIONS: UpdateOptions = {
     Capability.SkipToNext,
     Capability.SkipToPrevious,
     Capability.SeekTo,
-    Capability.Stop,
+    // Android's media controls send Stop after ten minutes on pause. The media
+    // library then empties its queue, and Play has nothing left to play.
+    ...(Platform.OS === 'ios' ? [Capability.Stop] : []),
   ],
   // Android lock screen and collapsed notification show only these
   // (play/pause share one slot): previous · play/pause · next.
