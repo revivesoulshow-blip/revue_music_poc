@@ -24,3 +24,25 @@ test('iPhone keeps Stop, which pauses', () => {
   const { names, stop } = capabilitiesOn('ios');
   expect(names).toContain(stop);
 });
+
+// Android refuses to start the player when playBuffer is above minBuffer, or
+// minBuffer above maxBuffer, and counts a missing one as zero.
+test.each(['android', 'ios'] as const)(
+  'the audio buffer settings are ones %s accepts',
+  async os => {
+    let given: Record<string, number> = {};
+    await new Promise<void>((done, fail) => {
+      jest.isolateModules(() => {
+        require('react-native').Platform.OS = os;
+        const player = require('react-native-track-player').default;
+        player.setupPlayer = async (options: typeof given) => {
+          given = options;
+        };
+        require('../src/player/setup').setupPlayer({ empty: true }).then(done, fail);
+      });
+    });
+    const { playBuffer = 0, minBuffer = 0, maxBuffer = 0 } = given;
+    expect(playBuffer).toBeLessThanOrEqual(minBuffer);
+    expect(minBuffer).toBeLessThanOrEqual(maxBuffer);
+  },
+);

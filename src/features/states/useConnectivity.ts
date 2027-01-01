@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
-import NetInfo, { useNetInfo } from '@react-native-community/netinfo';
-
-// Use the system's network status without making any background probe requests.
-NetInfo.configure({ reachabilityShouldRun: () => false });
+import { useNetInfo } from '@react-native-community/netinfo';
+import NetInfo from '../../netInfo';
 
 export function useConnectivity() {
   const { isConnected } = useNetInfo();

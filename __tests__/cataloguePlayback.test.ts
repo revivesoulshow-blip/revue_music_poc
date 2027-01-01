@@ -12,9 +12,11 @@ import {
   queueCopy,
   recoverPlayback,
   resume,
+  resumeAfterError,
   seekWithin,
 } from '../src/player/cataloguePlayback';
 import { skip } from '../src/player/controls';
+import { pendingSkip } from '../src/player/pendingSkip';
 import { withQueue } from '../src/player/queueLock';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -128,6 +130,30 @@ it('keeps the last song of a list active when it is picked', async () => {
   await skip('previous');
   expect(player().active).toBe(1);
   expect(player().queue[1].url).toBe('https://audio.test/full-2');
+});
+
+it('shows the next track at once and asks for one link per track', async () => {
+  await playCatalogue([track('a'), track('b'), track('c')]);
+  let answer = () => {};
+  const held = new Promise<void>(resolve => (answer = resolve));
+  const usual = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (...request) => {
+    await held;
+    return usual(...request);
+  });
+
+  const skips = [skip('next'), skip('next')];
+  await new Promise<void>(resolve => setImmediate(() => resolve()));
+  expect(pendingSkip()?.catalogueId).toBe(id('c'));
+  expect(player().active).toBe(0);
+
+  answer();
+  await Promise.all(skips);
+  expect(player().active).toBe(2);
+  expect(player().loaded.join()).not.toContain('unresolved');
+  expect(named('getSignedAudioUrl')).toHaveLength(3);
+  await new Promise<void>(resolve => setTimeout(() => resolve(), 350));
+  expect(pendingSkip()).toBeUndefined();
 });
 
 it('steps back within a queue of two', async () => {
@@ -329,6 +355,25 @@ it('gets a link when playback runs into a track without one', async () => {
 
   expect(await recoverPlayback()).toBe(true);
   expect(player().loaded[2]).toBe('https://audio.test/full-2');
+});
+
+it('continues a track that the connection stopped, but not a paused one', async () => {
+  await playCatalogue([track('a')]);
+  await onPlaying(75, 200);
+  expect(await resumeAfterError()).toBe(false);
+
+  player().state = Player.State.Error;
+  player().progress = { position: 0, duration: 0, buffered: 0 };
+  player().playWhenReady = false;
+  expect(await resumeAfterError()).toBe(false);
+  expect(player().loaded).toHaveLength(1);
+
+  player().playWhenReady = true;
+  expect(await resumeAfterError()).toBe(true);
+  expect(player().loaded).toHaveLength(2);
+  expect(player().seeks).toContain(75);
+  await onPlaying(76, 200);
+  expect(named('recordArtistStream')).toHaveLength(1);
 });
 
 it('continues at the same position after a long pause', async () => {

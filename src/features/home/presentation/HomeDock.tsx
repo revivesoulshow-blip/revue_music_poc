@@ -8,11 +8,11 @@ import {
   View,
 } from 'react-native';
 import TrackPlayer, {
-  useActiveTrack,
   useIsPlaying,
   useProgress,
 } from 'react-native-track-player';
 import { playableSeconds, resume } from '../../../player/cataloguePlayback';
+import { useShownTrack } from '../../../player/pendingSkip';
 import { useTrackSong } from '../../library/useTrackSong';
 import { Artwork } from '../../../components/Artwork';
 import { GradientFill } from '../../../components/GradientFill';
@@ -142,7 +142,7 @@ export function HomeDock({
 }
 
 function HomeMiniPlayer({ onOpen }: { onOpen: () => void }) {
-  const track = useActiveTrack();
+  const track = useShownTrack();
   const { song, favorite, toggle } = useTrackSong(track);
   const { playing, bufferingDuringPlay } = useIsPlaying();
   const progress = useProgress(1000);

@@ -18,7 +18,6 @@ import TrackPlayer, {
   RepeatMode,
   State,
   type Track,
-  useActiveTrack,
   usePlaybackState,
 } from 'react-native-track-player';
 import { StatusBanner } from '../../states/presentation/StatusBanner';
@@ -37,6 +36,8 @@ import {
   onPreviewEnded,
   resume,
 } from '../../../player/cataloguePlayback';
+import { skip } from '../../../player/controls';
+import { useShownTrack } from '../../../player/pendingSkip';
 import { usePlayerQueue } from '../usePlayerQueue';
 import {
   IconButton,
@@ -54,6 +55,7 @@ import {
   PlaylistAddedNotice,
 } from './PlayerPlaylistSheet';
 import { QueueScreen } from './QueueScreen';
+import { SwipeToSkip } from './SwipeToSkip';
 import { TrackOptions } from './TrackOptions';
 
 function showError(message: string) {
@@ -85,7 +87,7 @@ export function PlayerFlow({
   const [playlistSong, setPlaylistSong] = useState<LibrarySong>();
   const toast = useToast();
   const links = useLinks();
-  const track = useActiveTrack();
+  const track = useShownTrack();
   const playback = usePlaybackState();
   const livePreview =
     !designPreview && track?.isPreview ? (track as Track) : undefined;
@@ -185,6 +187,10 @@ export function PlayerFlow({
     showAudioOutput().catch(() =>
       showError('Could not open the audio output picker.'),
     );
+  };
+
+  const swipeTo = (direction: 'next' | 'previous') => {
+    skip(direction).catch(() => showError('Playback could not be changed.'));
   };
 
   const appendTrack = async () => {
@@ -291,42 +297,44 @@ export function PlayerFlow({
               showsVerticalScrollIndicator={false}
               contentContainerStyle={styles.content}
             >
-              <View style={styles.artwork}>
-                <Artwork
-                  key={displayArtwork}
-                  uri={displayArtwork}
-                  size={artworkSize}
-                  radius={radius.xl}
-                />
-              </View>
-              <View style={styles.titleRow}>
-                <View style={styles.titleText}>
-                  <Text accessibilityRole="header" style={playerType.heading}>
-                    {displayTitle ?? 'Nothing playing'}
-                  </Text>
-                  {displayArtist ? (
-                    <Text style={[playerType.text, styles.artist]}>
-                      {displayArtist}
-                    </Text>
-                  ) : null}
-                  {!!designPreview && <PremiumPreviewBadge />}
-                  {livePreview && (
-                    <PremiumPreviewBadge seconds={livePreview.previewSeconds} />
-                  )}
+              <SwipeToSkip onSkip={designPreview ? undefined : swipeTo}>
+                <View style={styles.artwork}>
+                  <Artwork
+                    key={displayArtwork}
+                    uri={displayArtwork}
+                    size={artworkSize}
+                    radius={radius.xl}
+                  />
                 </View>
-                <IconButton
-                  label={
-                    favorite || designPreview
-                      ? 'Remove from Favorites'
-                      : 'Add to Favorites'
-                  }
-                  artwork={require('../assets/heart.png')}
-                  selectedArtwork={require('../../catalogDetails/assets/heart-solid.png')}
-                  width={24}
-                  selected={favorite || !!designPreview}
-                  onPress={designPreview ? undefined : onFavorite}
-                />
-              </View>
+                <View style={styles.titleRow}>
+                  <View style={styles.titleText}>
+                    <Text accessibilityRole="header" style={playerType.heading}>
+                      {displayTitle ?? 'Nothing playing'}
+                    </Text>
+                    {displayArtist ? (
+                      <Text style={[playerType.text, styles.artist]}>
+                        {displayArtist}
+                      </Text>
+                    ) : null}
+                    {!!designPreview && <PremiumPreviewBadge />}
+                    {livePreview && (
+                      <PremiumPreviewBadge seconds={livePreview.previewSeconds} />
+                    )}
+                  </View>
+                  <IconButton
+                    label={
+                      favorite || designPreview
+                        ? 'Remove from Favorites'
+                        : 'Add to Favorites'
+                    }
+                    artwork={require('../assets/heart.png')}
+                    selectedArtwork={require('../../catalogDetails/assets/heart-solid.png')}
+                    width={24}
+                    selected={favorite || !!designPreview}
+                    onPress={designPreview ? undefined : onFavorite}
+                  />
+                </View>
+              </SwipeToSkip>
               <PlayerProgress
                 onError={showError}
                 previewPosition={

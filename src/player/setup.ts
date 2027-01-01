@@ -55,6 +55,11 @@ async function init({ empty }: SetupOptions) {
       // AllowBluetoothA2DP/AllowAirPlay options only apply to PlayAndRecord.
       iosCategory: IOSCategory.Playback,
       autoHandleInterruptions: true,
+      // Start after one second of audio instead of two and a half. Android needs
+      // all three; the other two are its usual values. iOS decides for itself.
+      ...(Platform.OS === 'android'
+        ? { minBuffer: 50, maxBuffer: 50, playBuffer: 1 }
+        : {}),
       autoUpdateMetadata: true,
     });
   } catch (e) {

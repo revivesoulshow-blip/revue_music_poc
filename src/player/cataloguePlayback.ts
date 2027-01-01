@@ -16,6 +16,7 @@ import {
 } from '../data/membership';
 import { recordPlay } from '../data/memberLibrary';
 import { findSimilar, isAutoplayOn } from './autoplay';
+import { setPendingSkip } from './pendingSkip';
 import { withQueue } from './queueLock';
 import { currentQueueVersion, nextQueueVersion, setupPlayer } from './setup';
 
@@ -403,6 +404,7 @@ export async function playCatalogue(
   return withQueue(async () => {
     if (version !== currentQueueVersion()) return false;
     forgetPlayback();
+    setPendingSkip(undefined);
     await TrackPlayer.reset();
     await TrackPlayer.setRepeatMode(RepeatMode.Off);
     // The playable track goes in first so the player never loads a placeholder.
@@ -587,6 +589,25 @@ export async function recoverPlayback(): Promise<boolean> {
   }
   try {
     return await reloadActive(await TrackPlayer.getPlayWhenReady());
+  } catch (error) {
+    if (!(error instanceof AudioRefused)) throw error;
+    await leaveActive(track, error);
+    return false;
+  }
+}
+
+// The connection is back. Continues a track that failed while the member still
+// wanted to hear it; anything the member paused stays paused.
+export async function resumeAfterError(): Promise<boolean> {
+  const [track, { state }, wanted] = await Promise.all([
+    TrackPlayer.getActiveTrack(),
+    TrackPlayer.getPlaybackState(),
+    TrackPlayer.getPlayWhenReady(),
+  ]);
+  if (!isCatalogueTrack(track) || state !== State.Error || !wanted)
+    return false;
+  try {
+    return await reloadActive(true);
   } catch (error) {
     if (!(error instanceof AudioRefused)) throw error;
     await leaveActive(track, error);

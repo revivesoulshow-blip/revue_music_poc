@@ -18,6 +18,7 @@ import { GradientFill } from '../../../components/GradientFill';
 import { ToggleImage } from '../../../components/ToggleImage';
 import { playableSeconds, resume, seekWithin } from '../../../player/cataloguePlayback';
 import { skip } from '../../../player/controls';
+import { usePendingSkip } from '../../../player/pendingSkip';
 import { colors, radius } from '../../../theme';
 
 const formatTime = (sec: number) => {
@@ -205,7 +206,10 @@ export function PlayerProgress({
   previewPosition?: number;
   onError: (message: string) => void;
 }) {
-  const progress = useProgress(250);
+  const played = useProgress(250);
+  // The time still belongs to the track before.
+  const skipping = usePendingSkip() !== undefined;
+  const progress = skipping ? { position: 0, duration: 0 } : played;
   const track = useActiveTrack();
   const preview = previewPosition !== undefined;
   const duration = preview ? 30 : playableSeconds(track, progress.duration);

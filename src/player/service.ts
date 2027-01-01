@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import TrackPlayer, { Event, State } from 'react-native-track-player';
 import { skip } from './controls';
 import { continueAfterQueue, limitPreviewRepeat, onPlaying, recoverPlayback, resume, seekWithin, watchStall } from './cataloguePlayback';
+import { watchConnection } from './reconnect';
 import { PLAYER_OPTIONS } from './setup';
 import { devLog } from '../devLog';
 
@@ -44,6 +45,8 @@ export async function PlaybackService() {
       devLog(`Could not get a new audio link: ${err}`);
     }
   });
+
+  watchConnection();
 
   let lastState: State | undefined;
   let commandsRefreshed = false;
