@@ -24,6 +24,16 @@ target 'ReviveSoul' do
   )
 
   post_install do |installer|
+    # The iPhone audio library can lock up while loading a song, and opens songs
+    # slowly. patch-package does not reach CocoaPods, so this is applied here.
+    audio_pod = "#{installer.sandbox.root}/SwiftAudioEx"
+    audio_patch = "#{__dir__}/patches/SwiftAudioEx+1.1.0.patch"
+    try_patch = "patch -p1 -f -s -d '#{audio_pod}' -i '#{audio_patch}'"
+    unless system("#{try_patch} -R --dry-run > /dev/null 2>&1") # already applied
+      system("chmod -R u+w '#{audio_pod}'")
+      system(try_patch) || raise('SwiftAudioEx has changed: update ios/patches')
+    end
+
     react_native_post_install(
       installer,
       config[:reactNativePath],

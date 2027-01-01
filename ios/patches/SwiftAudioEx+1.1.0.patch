@@ -1,0 +1,340 @@
+--- a/Sources/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift
++++ b/Sources/SwiftAudioEx/AVPlayerWrapper/AVPlayerWrapper.swift
+@@ -7,6 +7,7 @@
+ //
+ 
+ import Foundation
++import CoreServices
+ import AVFoundation
+ import MediaPlayer
+ 
+@@ -38,6 +39,11 @@
+         attributes: .concurrent
+     )
+ 
++    private let stateEventQueue = DispatchQueue(label: "AVPlayerWrapper.stateEventQueue")
++    // RSM: gets the current song in one request.
++    private var loader: SingleRequestLoader? = nil
++    private var playDirectly: URL? = nil
++
+     public init() {
+         playerTimeObserver = AVPlayerTimeObserver(periodicObserverTimeInterval: timeEventFrequency.getTime())
+ 
+@@ -69,7 +75,12 @@
+                 let currentState = self._state
+                 if (currentState != newValue) {
+                     self._state = newValue
+-                    self.delegate?.AVWrapper(didChangeState: newValue)
++                    // RSM: not on stateQueue. A listener may wait for the song
++                    // list while the thread that holds it waits for the state,
++                    // which blocked every native module for good.
++                    self.stateEventQueue.async { [weak self] in
++                        self?.delegate?.AVWrapper(didChangeState: newValue)
++                    }
+                 }
+             }
+         }
+@@ -234,35 +245,35 @@
+             clearCurrentItem()
+         }
+         if let url = url {
+-            let pendingAsset = AVURLAsset(url: url, options: urlOptions)
++            loader?.cancel()
++            loader = url == playDirectly ? nil : SingleRequestLoader(url: url)
++            let pendingAsset = AVURLAsset(url: loader?.assetURL ?? url, options: urlOptions)
++            if let loader = loader {
++                loader.onTooLarge = { [weak self, weak pendingAsset] in
++                    DispatchQueue.main.async {
++                        guard let self = self, let pendingAsset = pendingAsset, pendingAsset == self.asset else { return }
++                        self.playDirectly = url
++                        self.reload(startFromCurrentTime: false)
++                    }
++                }
++                pendingAsset.resourceLoader.setDelegate(loader, queue: loader.queue)
++            }
+             asset = pendingAsset
+             state = .loading
+             
+-            // Load metadata keys asynchronously and separate from playable, to allow that to execute as quickly as it can
+-            let metdataKeys = ["commonMetadata", "availableChapterLocales", "availableMetadataFormats"]
+-            pendingAsset.loadValuesAsynchronously(forKeys: metdataKeys, completionHandler: { [weak self] in
+-                guard let self = self else { return }
+-                if (pendingAsset != self.asset) { return; }
+-                
+-                let commonData = pendingAsset.commonMetadata
+-                if (!commonData.isEmpty) {
+-                    self.delegate?.AVWrapper(didReceiveCommonMetadata: commonData)
+-                }
+-                
+-                if pendingAsset.availableChapterLocales.count > 0 {
+-                    for locale in pendingAsset.availableChapterLocales {
+-                        let chapters = pendingAsset.chapterMetadataGroups(withTitleLocale: locale, containingItemsWithCommonKeys: nil)
+-                        self.delegate?.AVWrapper(didReceiveChapterMetadata: chapters)
+-                    }
+-                } else {
+-                    for format in pendingAsset.availableMetadataFormats {
+-                        let timeRange = CMTimeRange(start: CMTime(seconds: 0, preferredTimescale: 1000), end: pendingAsset.duration)
+-                        let group = AVTimedMetadataGroup(items: pendingAsset.metadata(forFormat: format), timeRange: timeRange)
+-                        self.delegate?.AVWrapper(didReceiveTimedMetadata: [group])
+-                    }
+-                }
+-            })
+-            
++            // RSM: the metadata inside the file is not used, and the song starts
++            // loading now instead of after the check below.
++            let item = AVPlayerItem(asset: pendingAsset, automaticallyLoadedAssetKeys: ["playable"])
++            self.item = item
++            item.preferredForwardBufferDuration = bufferDuration
++            avPlayer.replaceCurrentItem(with: item)
++            startObservingAVPlayer(item: item)
++            applyAVPlayerRate()
++            if let initialTime = timeToSeekToAfterLoading {
++                timeToSeekToAfterLoading = nil
++                seek(to: initialTime)
++            }
++
+             // Load playable portion of the track and commence when ready
+             let playableKeys = ["playable"]
+             pendingAsset.loadValuesAsynchronously(forKeys: playableKeys, completionHandler: { [weak self] in
+@@ -290,21 +301,6 @@
+                         self.playbackFailed(error: AudioPlayerError.PlaybackError.itemWasUnplayable)
+                         return;
+                     }
+-                    
+-                    let item = AVPlayerItem(
+-                        asset: pendingAsset,
+-                        automaticallyLoadedAssetKeys: playableKeys
+-                    )
+-                    self.item = item;
+-                    item.preferredForwardBufferDuration = self.bufferDuration
+-                    self.avPlayer.replaceCurrentItem(with: item)
+-                    self.startObservingAVPlayer(item: item)
+-                    self.applyAVPlayerRate()
+-                    
+-                    if let initialTime = self.timeToSeekToAfterLoading {
+-                        self.timeToSeekToAfterLoading = nil
+-                        self.seek(to: initialTime)
+-                    }
+                 }
+             })
+         }
+@@ -377,6 +373,8 @@
+         stopObservingAVPlayerItem()
+         
+         asset.cancelLoading()
++        loader?.cancel()
++        loader = nil
+         self.asset = nil
+         
+         avPlayer.replaceCurrentItem(with: nil)
+@@ -447,7 +445,9 @@
+                 }
+             }
+         case .waitingToPlayAtSpecifiedRate:
+-            if self.asset != nil {
++            // RSM: a song that failed stays failed until something is loaded. Its
++            // item goes on waiting, which would hide the error.
++            if self.asset != nil && self.state != .failed {
+                 self.state = .buffering
+             }
+         case .playing:
+@@ -504,7 +504,7 @@
+     // MARK: - AVPlayerItemObserverDelegate
+ 
+     func item(didUpdatePlaybackLikelyToKeepUp playbackLikelyToKeepUp: Bool) {
+-        if (playbackLikelyToKeepUp && state != .playing) {
++        if (playbackLikelyToKeepUp && state != .playing && state != .failed) {
+             state = .ready
+         }
+     }
+@@ -517,3 +517,190 @@
+         delegate?.AVWrapper(didReceiveTimedMetadata: metadata)
+     }
+ }
++
++/**
++ RSM: gets a song in one request and hands it to the player from memory.
++ The catalogue's files start with a large cover picture. AVPlayer jumps around it
++ with up to eight requests, each of which takes the server most of a second.
++ Nothing is written to disk.
++ */
++final class SingleRequestLoader: NSObject, AVAssetResourceLoaderDelegate, URLSessionDataDelegate {
++    let queue = DispatchQueue(label: "SingleRequestLoader")
++    let assetURL: URL
++    /// The file is too large to keep in memory; the player has to get it itself.
++    var onTooLarge: (() -> Void)?
++
++    private static let maxBytes: Int64 = 40_000_000
++    /// A request further ahead than this, after a seek, gets its own download.
++    private static let farAhead: Int64 = 512_000
++    private static let maxRetries = 3
++
++    private let url: URL
++    private var session: URLSession!
++    private var main: URLSessionDataTask?
++    private var data = Data()
++    private var total: Int64 = 0
++    private var mimeType: String?
++    private var retries = 0
++    private var failure: Error?
++    private var waiting: [AVAssetResourceLoadingRequest] = []
++    private var separate: [Int: AVAssetResourceLoadingRequest] = [:]
++
++    init?(url: URL) {
++        guard url.scheme == "https", var parts = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
++        parts.scheme = "rsm-https"
++        guard let assetURL = parts.url else { return nil }
++        self.url = url
++        self.assetURL = assetURL
++        super.init()
++        let configuration = URLSessionConfiguration.ephemeral
++        configuration.urlCache = nil
++        let callbacks = OperationQueue()
++        callbacks.maxConcurrentOperationCount = 1
++        callbacks.underlyingQueue = queue
++        session = URLSession(configuration: configuration, delegate: self, delegateQueue: callbacks)
++    }
++
++    func cancel() {
++        queue.async {
++            self.session.invalidateAndCancel()
++            self.waiting.removeAll()
++            self.separate.removeAll()
++            self.data = Data()
++            self.failure = URLError(.cancelled)
++        }
++    }
++
++    private func start() {
++        var request = URLRequest(url: url)
++        if !data.isEmpty { request.setValue("bytes=\(data.count)-", forHTTPHeaderField: "Range") }
++        main = session.dataTask(with: request)
++        main?.resume()
++    }
++
++    private func fail(_ error: Error) {
++        failure = error
++        let requests = waiting
++        waiting.removeAll()
++        requests.forEach { $0.finishLoading(with: error) }
++    }
++
++    // MARK: The player asks
++
++    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, shouldWaitForLoadingOfRequestedResource request: AVAssetResourceLoadingRequest) -> Bool {
++        if let failure = failure {
++            request.finishLoading(with: failure)
++            return true
++        }
++        waiting.append(request)
++        if main == nil { start() } else { serve() }
++        return true
++    }
++
++    func resourceLoader(_ resourceLoader: AVAssetResourceLoader, didCancel request: AVAssetResourceLoadingRequest) {
++        waiting.removeAll { $0 === request }
++        if let id = separate.first(where: { $0.value === request })?.key {
++            separate[id] = nil
++            session.getAllTasks { $0.first { $0.taskIdentifier == id }?.cancel() }
++        }
++    }
++
++    private func end(of request: AVAssetResourceLoadingDataRequest) -> Int64 {
++        request.requestsAllDataToEndOfResource ? total : min(total, request.requestedOffset + Int64(request.requestedLength))
++    }
++
++    private func serve() {
++        guard total > 0 else { return }
++        waiting.removeAll { request in
++            if let info = request.contentInformationRequest {
++                info.contentType = mimeType == "audio/mpeg" || mimeType == nil
++                    ? "public.mp3"
++                    : UTTypeCreatePreferredIdentifierForTag(kUTTagClassMIMEType, mimeType! as CFString, nil)?.takeRetainedValue() as String? ?? "public.mp3"
++                info.contentLength = total
++                info.isByteRangeAccessSupported = true
++            }
++            guard let wanted = request.dataRequest else {
++                request.finishLoading()
++                return true
++            }
++            let end = self.end(of: wanted)
++            let from = wanted.currentOffset
++            let to = min(end, Int64(data.count))
++            if to > from { wanted.respond(with: data.subdata(in: Int(from)..<Int(to))) }
++            if wanted.currentOffset >= end {
++                request.finishLoading()
++                return true
++            }
++            if from > Int64(data.count) + Self.farAhead {
++                var ranged = URLRequest(url: url)
++                ranged.setValue("bytes=\(from)-\(end - 1)", forHTTPHeaderField: "Range")
++                let task = session.dataTask(with: ranged)
++                separate[task.taskIdentifier] = request
++                task.resume()
++                return true
++            }
++            return false
++        }
++    }
++
++    // MARK: The server answers
++
++    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
++        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
++        if dataTask !== main {
++            completionHandler(status == 206 ? .allow : .cancel)
++            return
++        }
++        guard status == 206 || (status == 200 && data.isEmpty) else {
++            completionHandler(.cancel)
++            fail(URLError(.badServerResponse))
++            return
++        }
++        if total == 0 {
++            total = response.expectedContentLength
++            mimeType = response.mimeType
++            if total <= 0 || total > Self.maxBytes {
++                completionHandler(.cancel)
++                failure = URLError(.dataLengthExceedsMaximum)
++                onTooLarge?()
++                return
++            }
++        }
++        completionHandler(.allow)
++        serve()
++    }
++
++    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
++        if dataTask === main {
++            data.append(chunk)
++            serve()
++        } else {
++            separate[dataTask.taskIdentifier]?.dataRequest?.respond(with: chunk)
++        }
++    }
++
++    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
++        if task !== main {
++            guard let request = separate.removeValue(forKey: task.taskIdentifier) else { return }
++            if let error = error { request.finishLoading(with: error) } else { request.finishLoading() }
++            return
++        }
++        guard failure == nil else { return }
++        if error == nil && Int64(data.count) >= total { return }
++        let problem = error ?? URLError(.networkConnectionLost)
++        // Offline from the start is an error at once. Later on, the part that is
++        // here keeps playing while the rest is asked for again.
++        if data.isEmpty || retries >= Self.maxRetries {
++            fail(problem)
++            return
++        }
++        // Without a connection the request never reaches the server, so waiting
++        // for one does not use up the tries.
++        let code = (problem as? URLError)?.code
++        if code != .notConnectedToInternet && code != .dataNotAllowed { retries += 1 }
++        queue.asyncAfter(deadline: .now() + Double(max(retries, 1)) * 5) { [weak self] in
++            guard let self = self, self.failure == nil else { return }
++            self.start()
++        }
++    }
++}

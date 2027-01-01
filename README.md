@@ -34,6 +34,7 @@ Project ref: PROJ-RSM-001 (Fusionwave).
 ```bash
 npm install
 cd ios && LANG=en_US.UTF-8 pod install && cd ..   # CocoaPods fails without a UTF-8 locale
+# pod install also applies ios/patches (fixes for the iPhone audio library)
 npm start
 npm run ios        # or: npm run android (needs ANDROID_HOME=~/Library/Android/sdk)
 ```
